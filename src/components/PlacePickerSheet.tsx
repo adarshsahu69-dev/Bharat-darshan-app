@@ -10,8 +10,11 @@ import {
   useIsOfflineFallback,
   useMonuments,
 } from '@/data/useMonuments';
+import { TripDay } from '@/data/trips';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useTripStore } from '@/store/tripStore';
+
+const EMPTY_DAYS: TripDay[] = [];
 
 type Props = {
   visible: boolean;
@@ -31,7 +34,7 @@ export function PlacePickerSheet({ visible, dayId, onClose }: Props) {
   const { data: monuments, isPending, isError, refetch } = useMonuments();
   const { isFallback } = useIsOfflineFallback();
 
-  const days = useTripStore((state) => state.trip?.days ?? []);
+  const days = useTripStore((state) => state.trip?.days ?? EMPTY_DAYS);
   const addStopToDay = useTripStore((state) => state.addStopToDay);
 
   const day = days.find((item) => item.id === dayId);

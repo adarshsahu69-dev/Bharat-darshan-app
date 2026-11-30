@@ -3,9 +3,11 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
-import { formatDayDate } from '@/data/trips';
+import { formatDayDate, TripDay } from '@/data/trips';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useTripStore } from '@/store/tripStore';
+
+const EMPTY_DAYS: TripDay[] = [];
 
 type Props = {
   visible: boolean;
@@ -30,7 +32,7 @@ export function AddToTripSheet({
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
-  const days = useTripStore((state) => state.trip?.days ?? []);
+  const days = useTripStore((state) => state.trip?.days ?? EMPTY_DAYS);
   const addStopToDay = useTripStore((state) => state.addStopToDay);
 
   const handleSelect = (dayId: string, dayTitle: string) => {

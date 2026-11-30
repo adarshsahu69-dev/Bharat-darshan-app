@@ -33,6 +33,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { useTripStore } from '@/store/tripStore';
 
 const stopTones = ['primary', 'secondary', 'gold'] as const;
+const EMPTY_DAYS: TripDay[] = [];
+const EMPTY_BUDGET_INPUT = { days: EMPTY_DAYS, travelerCount: 1, prepaid: 0, categories: [] };
 
 export default function TripsScreen() {
   const theme = useTheme();
@@ -53,7 +55,7 @@ export default function TripsScreen() {
     { mode: 'add' } | { mode: 'rename'; dayId: string } | null
   >(null);
 
-  const days = trip?.days ?? [];
+  const days = trip?.days ?? EMPTY_DAYS;
   const activeDay = days.find((day) => day.id === activeDayId) ?? days[0];
 
   useEffect(() => {
@@ -64,9 +66,7 @@ export default function TripsScreen() {
 
   const sitesCount = trip ? tripSitesCount(trip) : 0;
   const unescoCount = trip ? tripUnescoCount(trip) : 0;
-  const budget = computeTripBudgetFromTrip(
-    trip ?? { days: [], travelerCount: 1, prepaid: 0, categories: [] },
-  );
+  const budget = computeTripBudgetFromTrip(trip ?? EMPTY_BUDGET_INPUT);
 
   const openAddDaySheet = () => {
     setDaySheet({ mode: 'add' });

@@ -9,6 +9,8 @@ import { computeTripBudgetFromTrip } from '@/lib/tripBudget';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useTripStore } from '@/store/tripStore';
 
+const EMPTY_BUDGET_INPUT = { days: [], travelerCount: 1, prepaid: 0, categories: [] as [] };
+
 type Props = {
   visible: boolean;
   onClose: () => void;
@@ -41,7 +43,7 @@ export function BudgetEditSheet({ visible, onClose }: Props) {
   const setCategoryAmount = useTripStore((state) => state.setCategoryAmount);
   const setPrepaid = useTripStore((state) => state.setPrepaid);
 
-  const budget = computeTripBudgetFromTrip(trip ?? { days: [], travelerCount: 1, prepaid: 0, categories: [] });
+  const budget = computeTripBudgetFromTrip(trip ?? EMPTY_BUDGET_INPUT);
   const progress = budget.total > 0 ? Math.min(1, budget.prepaid / budget.total) : 0;
 
   if (!trip) return null;
