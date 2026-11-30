@@ -1,9 +1,11 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { usePathname, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SafeImage } from '@/components/SafeImage';
+import { useAuth } from '@/context/AuthContext';
 import { Monument } from '@/data/monuments';
 import { selectIsSaved, useBookmarkStore } from '@/store/bookmarkStore';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -252,6 +254,9 @@ export function ExploreCard({
 function BookmarkButton({ monumentId }: { monumentId: string }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const { user } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
   const saved = useBookmarkStore(selectIsSaved(monumentId));
   const toggleSaved = useBookmarkStore((state) => state.toggleSaved);
 
@@ -260,7 +265,14 @@ function BookmarkButton({ monumentId }: { monumentId: string }) {
       accessibilityRole="button"
       accessibilityLabel={saved ? 'Remove bookmark' : 'Bookmark this site'}
       accessibilityState={{ selected: saved }}
-      onPress={() => toggleSaved(monumentId)}
+      onPress={() => {
+        // Guests must sign in before saving places.
+        if (!user) {
+          router.push({ pathname: '/(auth)/login', params: { redirect: pathname } });
+          return;
+        }
+        toggleSaved(monumentId);
+      }}
       hitSlop={8}
       style={({ pressed }) => [
         styles.bookmarkButton,

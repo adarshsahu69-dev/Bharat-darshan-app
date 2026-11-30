@@ -16,6 +16,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { QueryClientProvider } from '@tanstack/react-query';
 
+import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { statusBarStyle } from '@/theme/statusBar';
 import { queryClient } from '@/lib/queryClient';
@@ -64,7 +65,9 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <RootLayoutContent />
+        <AuthProvider>
+          <RootLayoutContent />
+        </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

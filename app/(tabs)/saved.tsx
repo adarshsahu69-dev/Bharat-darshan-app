@@ -1,5 +1,5 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AddToTripSheet } from '@/components/AddToTripSheet';
 import { ExploreCard } from '@/components/ExploreCard';
 import { ProfileAvatarButton } from '@/components/ProfileAvatarButton';
+import { useAuth } from '@/context/AuthContext';
 import { CategoryId, Monument } from '@/data/monuments';
 import { useMonuments } from '@/data/useMonuments';
 import { useBookmarkStore } from '@/store/bookmarkStore';
@@ -38,6 +39,8 @@ export default function SavedScreen() {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const router = useRouter();
+  const pathname = usePathname();
+  const { user } = useAuth();
 
   const savedIds = useBookmarkStore((state) => state.savedIds);
   const { data: monuments, isPending, isError, error, refetch } =
@@ -264,9 +267,14 @@ export default function SavedScreen() {
                 monument={monument}
                 onPress={() => openDetails(monument)}
                 showActions
-                onAddToTrip={(selected) =>
-                  setTripTarget({ id: selected.id, name: selected.name })
-                }
+                onAddToTrip={(selected) => {
+                  // Guests must sign in before planning a trip.
+                  if (!user) {
+                    router.push({ pathname: '/(auth)/login', params: { redirect: pathname } });
+                    return;
+                  }
+                  setTripTarget({ id: selected.id, name: selected.name });
+                }}
               />
             ))
           )}

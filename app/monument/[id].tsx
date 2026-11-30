@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,6 +20,7 @@ import {
   MonumentIntro,
   QuickInfoRow,
 } from '@/components/monument';
+import { useAuth } from '@/context/AuthContext';
 import { getMonumentDetail } from '@/data/monuments';
 import { useMonument } from '@/data/useMonuments';
 import { selectIsSaved, useBookmarkStore } from '@/store/bookmarkStore';
@@ -31,7 +32,9 @@ export default function MonumentDetailScreen() {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const router = useRouter();
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
 
   // React Query fetches the monument from Supabase. Rich detail content
   // (highlights, audio tour, reviews) comes from the seed file as a fallback
@@ -43,6 +46,11 @@ export default function MonumentDetailScreen() {
   const saved = useBookmarkStore(selectIsSaved(monumentId));
   const toggleSaved = useBookmarkStore((state) => state.toggleSaved);
   const [addOpen, setAddOpen] = useState(false);
+
+  // Redirect guests to login and return them here after sign in.
+  const requireAuth = () => {
+    router.push({ pathname: '/(auth)/login', params: { redirect: pathname } });
+  };
 
   if (isPending) {
     return (
@@ -146,7 +154,13 @@ export default function MonumentDetailScreen() {
           topInset={insets.top}
           onBack={() => router.back()}
           onShare={share}
-          onToggleSaved={() => toggleSaved(monumentId)}
+          onToggleSaved={() => {
+            if (!user) {
+              requireAuth();
+              return;
+            }
+            toggleSaved(monumentId);
+          }}
         />
 
         <View style={styles.content}>
@@ -163,7 +177,13 @@ export default function MonumentDetailScreen() {
       <MonumentActionBar
         bottomInset={insets.bottom}
         onDirections={openDirections}
-        onAddToTrip={() => setAddOpen(true)}
+        onAddToTrip={() => {
+          if (!user) {
+            requireAuth();
+            return;
+          }
+          setAddOpen(true);
+        }}
       />
 
       <AddToTripSheet

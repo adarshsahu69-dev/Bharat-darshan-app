@@ -1,4 +1,5 @@
 import { MaterialIcons } from '@expo/vector-icons';
+import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -28,6 +29,7 @@ import {
   tripUnescoCount,
   TripDay,
 } from '@/data/trips';
+import { useAuth } from '@/context/AuthContext';
 import { computeTripBudgetFromTrip } from '@/lib/tripBudget';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useTripStore } from '@/store/tripStore';
@@ -39,6 +41,9 @@ const EMPTY_BUDGET_INPUT = { days: EMPTY_DAYS, travelerCount: 1, prepaid: 0, cat
 export default function TripsScreen() {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const { user } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
 
   const trip = useTripStore((state) => state.trip);
   const addDay = useTripStore((state) => state.addDay);
@@ -68,7 +73,16 @@ export default function TripsScreen() {
   const unescoCount = trip ? tripUnescoCount(trip) : 0;
   const budget = computeTripBudgetFromTrip(trip ?? EMPTY_BUDGET_INPUT);
 
+  // Redirect guests to login and return them here after sign in.
+  const requireAuth = () => {
+    router.push({ pathname: '/(auth)/login', params: { redirect: pathname } });
+  };
+
   const openAddDaySheet = () => {
+    if (!user) {
+      requireAuth();
+      return;
+    }
     setDaySheet({ mode: 'add' });
   };
 
@@ -183,7 +197,13 @@ export default function TripsScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Create Trip"
-            onPress={() => setEditOpen(true)}
+            onPress={() => {
+              if (!user) {
+                requireAuth();
+                return;
+              }
+              setEditOpen(true);
+            }}
             style={({ pressed }) => [
               styles.createTripButton,
               pressed && { opacity: 0.9 },
@@ -205,7 +225,13 @@ export default function TripsScreen() {
             subtitle={trip.destination || undefined}
             dates={formatTripDates(trip.startDate, trip.endDate)}
             confirmed={trip.confirmed}
-            onEdit={() => setEditOpen(true)}
+            onEdit={() => {
+              if (!user) {
+                requireAuth();
+                return;
+              }
+              setEditOpen(true);
+            }}
           />
 
           <View style={styles.statRow}>
@@ -233,7 +259,13 @@ export default function TripsScreen() {
 
           <TripBudgetCard
             budget={budget}
-            onPress={() => setBudgetOpen(true)}
+            onPress={() => {
+              if (!user) {
+                requireAuth();
+                return;
+              }
+              setBudgetOpen(true);
+            }}
           />
 
           <View>
@@ -401,7 +433,13 @@ export default function TripsScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Add place to day"
-                onPress={() => setPickerOpen(true)}
+                onPress={() => {
+                  if (!user) {
+                    requireAuth();
+                    return;
+                  }
+                  setPickerOpen(true);
+                }}
                 style={({ pressed }) => [
                   styles.addPlaceButton,
                   pressed && { opacity: 0.9 },
