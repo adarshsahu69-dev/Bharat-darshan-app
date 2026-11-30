@@ -1,5 +1,5 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -25,7 +25,6 @@ import {
   formatINR,
   formatTripDates,
   tripSitesCount,
-  tripTravelerImages,
   tripUnescoCount,
   TripDay,
 } from '@/data/trips';
@@ -43,11 +42,10 @@ export default function TripsScreen() {
   const addDay = useTripStore((state) => state.addDay);
   const renameDay = useTripStore((state) => state.renameDay);
   const removeDay = useTripStore((state) => state.removeDay);
-  const addStopToDay = useTripStore((state) => state.addStopToDay);
   const removeStop = useTripStore((state) => state.removeStop);
   const moveStop = useTripStore((state) => state.moveStop);
 
-  const [activeDayId, setActiveDayId] = useState(trip.days[0]?.id ?? '');
+  const [activeDayId, setActiveDayId] = useState(trip?.days[0]?.id ?? '');
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -55,20 +53,20 @@ export default function TripsScreen() {
     { mode: 'add' } | { mode: 'rename'; dayId: string } | null
   >(null);
 
-  const activeDay =
-    trip.days.find((day) => day.id === activeDayId) ?? trip.days[0];
+  const days = trip?.days ?? [];
+  const activeDay = days.find((day) => day.id === activeDayId) ?? days[0];
 
-  const travelers = tripTravelerImages
-    .slice(0, Math.min(trip.travelerCount, tripTravelerImages.length))
-    .map((image, index) => ({
-      id: `traveler-${index + 1}`,
-      name: `Traveler ${index + 1}`,
-      image,
-    }));
+  useEffect(() => {
+    if (days.length > 0 && !days.some((day) => day.id === activeDayId)) {
+      setActiveDayId(days[0].id);
+    }
+  }, [activeDayId, days]);
 
-  const sitesCount = tripSitesCount(trip);
-  const unescoCount = tripUnescoCount(trip);
-  const budget = computeTripBudgetFromTrip(trip);
+  const sitesCount = trip ? tripSitesCount(trip) : 0;
+  const unescoCount = trip ? tripUnescoCount(trip) : 0;
+  const budget = computeTripBudgetFromTrip(
+    trip ?? { days: [], travelerCount: 1, prepaid: 0, categories: [] },
+  );
 
   const openAddDaySheet = () => {
     setDaySheet({ mode: 'add' });
@@ -79,7 +77,7 @@ export default function TripsScreen() {
   };
 
   const handleDaySheetSave = (name: string) => {
-    if (!daySheet) {
+    if (!daySheet || !trip) {
       return;
     }
     if (daySheet.mode === 'add') {
@@ -92,7 +90,7 @@ export default function TripsScreen() {
   };
 
   const handleDaySheetDelete = () => {
-    if (!daySheet || daySheet.mode !== 'rename') {
+    if (!daySheet || daySheet.mode !== 'rename' || !trip) {
       return;
     }
     const dayId = daySheet.dayId;
@@ -105,7 +103,7 @@ export default function TripsScreen() {
   };
 
   const confirmRemoveDay = () => {
-    if (!activeDay || trip.days.length <= 1) {
+    if (!activeDay || !trip || trip.days.length <= 1) {
       return;
     }
     Alert.alert(
@@ -128,13 +126,13 @@ export default function TripsScreen() {
 
   const daySheetTarget =
     daySheet?.mode === 'rename'
-      ? trip.days.find((day) => day.id === daySheet.dayId) ?? null
+      ? days.find((day) => day.id === daySheet.dayId) ?? null
       : null;
   const daySheetNumber =
     daySheet?.mode === 'add'
-      ? trip.days.length + 1
+      ? days.length + 1
       : daySheetTarget
-        ? trip.days.findIndex((day) => day.id === daySheetTarget.id) + 1
+        ? days.findIndex((day) => day.id === daySheetTarget.id) + 1
         : 1;
 
   const confirmRemoveStop = (stopId: string, stopName: string) => {
@@ -171,233 +169,262 @@ export default function TripsScreen() {
         </View>
       </SafeAreaView>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
-        <TripHeaderCard
-          chip="Rajasthan Circuit"
-          title={trip.title}
-          subtitle={trip.destination}
-          dates={formatTripDates(trip.startDate, trip.endDate)}
-          confirmed="Confirmed Trip"
-          travelers={travelers}
-          extraCount={Math.max(0, trip.travelerCount - travelers.length)}
-          onEdit={() => setEditOpen(true)}
-        />
-
-        <View style={styles.statRow}>
-          <TripStatCard
-            label="Sites to Visit"
-            value={String(sitesCount)}
-            detail={
-              unescoCount > 0 ? `${unescoCount} UNESCO Sites` : 'Curated stops'
-            }
-            icon="location-on"
-            tone="primary"
-          />
-          <TripStatCard
-            label="Est. Budget"
-            value={formatINR(budget.total)}
-            detail={`${formatINR(budget.perTraveler)} / traveler`}
-            icon="account-balance-wallet"
-            tone="gold"
-          />
+      {!trip ? (
+        <View style={styles.emptyState}>
+          <MaterialIcons name="luggage" size={44} color={theme.colors.outline} />
+          <Text
+            style={[
+              theme.typography.headlineSm,
+              { color: theme.colors.secondary, marginTop: theme.spacing.md },
+            ]}
+          >
+            No trip planned yet
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Create Trip"
+            onPress={() => setEditOpen(true)}
+            style={({ pressed }) => [
+              styles.createTripButton,
+              pressed && { opacity: 0.9 },
+            ]}
+          >
+            <Text style={[theme.typography.labelMd, { color: theme.colors.onPrimary }]}>
+              Create Trip
+            </Text>
+          </Pressable>
         </View>
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        >
+          <TripHeaderCard
+            chip={trip.chip}
+            title={trip.title || undefined}
+            subtitle={trip.destination || undefined}
+            dates={formatTripDates(trip.startDate, trip.endDate)}
+            confirmed={trip.confirmed}
+            onEdit={() => setEditOpen(true)}
+          />
 
-        <TripBudgetCard
-          budget={budget}
-          onPress={() => setBudgetOpen(true)}
-        />
+          <View style={styles.statRow}>
+            <TripStatCard
+              label="Sites to Visit"
+              value={String(sitesCount)}
+              detail={
+                unescoCount > 0 ? `${unescoCount} UNESCO Sites` : 'Curated stops'
+              }
+              icon="location-on"
+              tone="primary"
+            />
+            <TripStatCard
+              label="Est. Budget"
+              value={formatINR(budget.total)}
+              detail={
+                budget.total > 0
+                  ? `${formatINR(budget.perTraveler)} / traveler`
+                  : 'No budget yet'
+              }
+              icon="account-balance-wallet"
+              tone="gold"
+            />
+          </View>
 
-        <View>
-          <View style={styles.itineraryHeader}>
-            <View style={{ flex: 1 }}>
-              <Text
-                style={[
-                  theme.typography.labelSm,
-                  {
-                    color: theme.colors.primary,
-                    textTransform: 'uppercase',
-                  },
-                ]}
-              >
-                Daily Itinerary
-              </Text>
-              <View style={styles.dayTitleRow}>
+          <TripBudgetCard
+            budget={budget}
+            onPress={() => setBudgetOpen(true)}
+          />
+
+          <View>
+            <View style={styles.itineraryHeader}>
+              <View style={{ flex: 1 }}>
                 <Text
-                  numberOfLines={1}
                   style={[
-                    theme.typography.headlineSm,
+                    theme.typography.labelSm,
                     {
-                      color: theme.colors.secondary,
-                      marginTop: 2,
-                      flexShrink: 1,
+                      color: theme.colors.primary,
+                      textTransform: 'uppercase',
                     },
                   ]}
                 >
-                  {activeDay?.title ?? 'No days yet'}
+                  Daily Itinerary
                 </Text>
-                {activeDay ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Rename ${activeDay.title}`}
-                    onPress={() => openRenameDaySheet(activeDay.id)}
-                    hitSlop={8}
-                    style={({ pressed }) => [
-                      styles.editDayButton,
-                      pressed && { opacity: 0.7 },
+                <View style={styles.dayTitleRow}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      theme.typography.headlineSm,
+                      {
+                        color: theme.colors.secondary,
+                        marginTop: 2,
+                        flexShrink: 1,
+                      },
                     ]}
                   >
-                    <MaterialIcons
-                      name="edit"
-                      size={16}
-                      color={theme.colors.primary}
-                    />
-                  </Pressable>
-                ) : null}
-              </View>
-              <Text
-                style={[
-                  theme.typography.bodySm,
-                  {
-                    color: theme.colors.onSurfaceVariant,
-                    marginTop: 2,
-                  },
-                ]}
-              >
-                {activeDay ? dayMetaLabel(activeDay) : 'Add a day to begin'}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add day"
-              onPress={openAddDaySheet}
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.addDayButton,
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              <MaterialIcons
-                name="add"
-                size={16}
-                color={theme.colors.onPrimary}
-              />
-              <Text
-                style={[
-                  theme.typography.labelMd,
-                  { color: theme.colors.onPrimary },
-                ]}
-              >
-                Add day
-              </Text>
-            </Pressable>
-          </View>
-
-          <DayChipRow
-            days={trip.days}
-            activeId={activeDay?.id ?? ''}
-            onSelect={setActiveDayId}
-            onLongPress={(day: TripDay) => openRenameDaySheet(day.id)}
-          />
-
-          {activeDay && trip.days.length > 1 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Remove active day"
-              onPress={confirmRemoveDay}
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.removeDayButton,
-                pressed && { opacity: 0.8 },
-              ]}
-            >
-              <MaterialIcons
-                name="delete-sweep"
-                size={14}
-                color={theme.colors.error}
-              />
-              <Text
-                style={[
-                  theme.typography.labelMd,
-                  { color: theme.colors.error },
-                ]}
-              >
-                Remove this day
-              </Text>
-            </Pressable>
-          ) : null}
-
-          <View style={styles.timeline}>
-            {(activeDay?.stops ?? []).map((stop, index, arr) => (
-              <View key={stop.id} style={styles.timelineEntry}>
-                <TripStopCard
-                  stop={stop}
-                  index={index}
-                  tone={stopTones[index % stopTones.length]}
-                  canMoveUp={index > 0}
-                  canMoveDown={index < arr.length - 1}
-                  onMoveUp={() =>
-                    activeDay && moveStop(activeDay.id, stop.id, -1)
-                  }
-                  onMoveDown={() =>
-                    activeDay && moveStop(activeDay.id, stop.id, 1)
-                  }
-                  onRemove={() => confirmRemoveStop(stop.id, stop.name)}
-                />
-              </View>
-            ))}
-
-            {activeDay && activeDay.stops.length === 0 ? (
-              <View style={styles.emptyDay}>
-                <MaterialIcons
-                  name="explore"
-                  size={26}
-                  color={theme.colors.outline}
-                />
+                    {activeDay?.title ?? 'No days yet'}
+                  </Text>
+                  {activeDay ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Rename ${activeDay.title}`}
+                      onPress={() => openRenameDaySheet(activeDay.id)}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.editDayButton,
+                        pressed && { opacity: 0.7 },
+                      ]}
+                    >
+                      <MaterialIcons
+                        name="edit"
+                        size={16}
+                        color={theme.colors.primary}
+                      />
+                    </Pressable>
+                  ) : null}
+                </View>
                 <Text
                   style={[
                     theme.typography.bodySm,
                     {
                       color: theme.colors.onSurfaceVariant,
-                      marginTop: theme.spacing.sm,
+                      marginTop: 2,
                     },
                   ]}
                 >
-                  No places on this day yet.
+                  {activeDay ? dayMetaLabel(activeDay) : 'Add a day to begin'}
                 </Text>
               </View>
-            ) : null}
-          </View>
-
-          {activeDay ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add place to day"
-              onPress={() => setPickerOpen(true)}
-              style={({ pressed }) => [
-                styles.addPlaceButton,
-                pressed && { opacity: 0.9 },
-              ]}
-            >
-              <MaterialIcons
-                name="add-circle-outline"
-                size={18}
-                color={theme.colors.primary}
-              />
-              <Text
-                style={[
-                  theme.typography.labelMd,
-                  { color: theme.colors.primary, fontWeight: '700' },
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add day"
+                onPress={openAddDaySheet}
+                hitSlop={6}
+                style={({ pressed }) => [
+                  styles.addDayButton,
+                  pressed && { opacity: 0.85 },
                 ]}
               >
-                Add place to {activeDay.title}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </ScrollView>
+                <MaterialIcons
+                  name="add"
+                  size={16}
+                  color={theme.colors.onPrimary}
+                />
+                <Text
+                  style={[
+                    theme.typography.labelMd,
+                    { color: theme.colors.onPrimary },
+                  ]}
+                >
+                  Add day
+                </Text>
+              </Pressable>
+            </View>
+
+            <DayChipRow
+              days={days}
+              activeId={activeDay?.id ?? ''}
+              onSelect={setActiveDayId}
+              onLongPress={(day: TripDay) => openRenameDaySheet(day.id)}
+            />
+
+            {activeDay && days.length > 1 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove active day"
+                onPress={confirmRemoveDay}
+                hitSlop={6}
+                style={({ pressed }) => [
+                  styles.removeDayButton,
+                  pressed && { opacity: 0.8 },
+                ]}
+              >
+                <MaterialIcons
+                  name="delete-sweep"
+                  size={14}
+                  color={theme.colors.error}
+                />
+                <Text
+                  style={[
+                    theme.typography.labelMd,
+                    { color: theme.colors.error },
+                  ]}
+                >
+                  Remove this day
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <View style={styles.timeline}>
+              {(activeDay?.stops ?? []).map((stop, index, arr) => (
+                <View key={stop.id} style={styles.timelineEntry}>
+                  <TripStopCard
+                    stop={stop}
+                    index={index}
+                    tone={stopTones[index % stopTones.length]}
+                    canMoveUp={index > 0}
+                    canMoveDown={index < arr.length - 1}
+                    onMoveUp={() =>
+                      activeDay && moveStop(activeDay.id, stop.id, -1)
+                    }
+                    onMoveDown={() =>
+                      activeDay && moveStop(activeDay.id, stop.id, 1)
+                    }
+                    onRemove={() => confirmRemoveStop(stop.id, stop.name)}
+                  />
+                </View>
+              ))}
+
+              {activeDay && activeDay.stops.length === 0 ? (
+                <View style={styles.emptyDay}>
+                  <MaterialIcons
+                    name="explore"
+                    size={26}
+                    color={theme.colors.outline}
+                  />
+                  <Text
+                    style={[
+                      theme.typography.bodySm,
+                      {
+                        color: theme.colors.onSurfaceVariant,
+                        marginTop: theme.spacing.sm,
+                      },
+                    ]}
+                  >
+                    No places on this day yet.
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            {activeDay ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add place to day"
+                onPress={() => setPickerOpen(true)}
+                style={({ pressed }) => [
+                  styles.addPlaceButton,
+                  pressed && { opacity: 0.9 },
+                ]}
+              >
+                <MaterialIcons
+                  name="add-circle-outline"
+                  size={18}
+                  color={theme.colors.primary}
+                />
+                <Text
+                  style={[
+                    theme.typography.labelMd,
+                    { color: theme.colors.primary, fontWeight: '700' },
+                  ]}
+                >
+                  Add place to {activeDay.title}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </ScrollView>
+      )}
 
       <BudgetEditSheet
         visible={budgetOpen}
@@ -414,7 +441,7 @@ export default function TripsScreen() {
         mode={daySheet?.mode ?? 'add'}
         day={daySheetTarget}
         dayNumber={daySheetNumber}
-        canDelete={trip.days.length > 1}
+        canDelete={days.length > 1}
         onClose={() => setDaySheet(null)}
         onSave={handleDaySheetSave}
         onDelete={handleDaySheetDelete}
@@ -440,6 +467,21 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       paddingTop: theme.spacing.lg,
       paddingBottom: theme.spacing.section,
       gap: theme.spacing.xl,
+    },
+    emptyState: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: theme.spacing.page,
+    },
+    createTripButton: {
+      marginTop: theme.spacing.lg,
+      paddingHorizontal: theme.spacing.xl,
+      paddingVertical: theme.spacing.md,
+      borderRadius: theme.radii.chip,
+      backgroundColor: theme.colors.primary,
+      minHeight: 44,
+      justifyContent: 'center',
     },
     statRow: {
       flexDirection: 'row',

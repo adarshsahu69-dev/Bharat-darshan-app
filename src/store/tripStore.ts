@@ -12,7 +12,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { getMonument } from '@/data/monuments';
 import {
   BudgetCategoryId,
-  createSeedTrip,
+  createEmptyTrip,
   stopFromMonument,
   Trip,
   TripBudgetCategory,
@@ -82,12 +82,11 @@ function sanitizeCategory(category: unknown): TripBudgetCategory | null {
   };
 }
 
-function sanitizeTrip(raw: unknown): Trip {
-  const seed = createSeedTrip();
-  if (!raw || typeof raw !== 'object') return seed;
+function sanitizeTrip(raw: unknown): Trip | null {
+  if (!raw || typeof raw !== 'object') return null;
   const t = raw as Record<string, unknown>;
 
-  const daysRaw = Array.isArray(t.days) ? t.days : seed.days;
+  const daysRaw = Array.isArray(t.days) ? t.days : [];
   const days: TripDay[] = daysRaw
     .map((d) => {
       if (!d || typeof d !== 'object') return null;
@@ -124,15 +123,15 @@ function sanitizeTrip(raw: unknown): Trip {
     })
     .filter((d): d is TripDay => d !== null);
 
-  const categoriesRaw = Array.isArray(t.categories) ? t.categories : seed.categories;
+  const empty = createEmptyTrip();
+  const categoriesRaw = Array.isArray(t.categories) ? t.categories : empty.categories;
   const categories = categoriesRaw
     .map(sanitizeCategory)
     .filter((c): c is TripBudgetCategory => c !== null);
   const byId = new Map(categories.map((c) => [c.id, c]));
-  for (const sc of seed.categories) {
+  for (const sc of empty.categories) {
     if (!byId.has(sc.id)) byId.set(sc.id, sc);
   }
-  // tickets amount is derived; keep 0
   const normalizedCategories = (['tickets', 'travel', 'guides', 'food'] as BudgetCategoryId[]).map(
     (id) => {
       const c = byId.get(id)!;
@@ -147,23 +146,30 @@ function sanitizeTrip(raw: unknown): Trip {
         return sum + toAmount(cat.prepaid);
       }, 0)
     : 0;
-  const prepaid =
-    t.prepaid !== undefined ? toAmount(t.prepaid) : oldCategoryPrepaid;
+  const prepaid = t.prepaid !== undefined ? toAmount(t.prepaid) : oldCategoryPrepaid;
+
+  const title = typeof t.title === 'string' ? t.title : '';
+  const destination = typeof t.destination === 'string' ? t.destination : '';
+  const chip = typeof t.chip === 'string' && t.chip.trim() ? t.chip : undefined;
+  const confirmed = typeof t.confirmed === 'string' && t.confirmed.trim() ? t.confirmed : undefined;
 
   return {
-    title: typeof t.title === 'string' ? t.title : seed.title,
-    destination: typeof t.destination === 'string' ? t.destination : seed.destination,
-    startDate: typeof t.startDate === 'string' ? t.startDate : seed.startDate,
-    endDate: typeof t.endDate === 'string' ? t.endDate : seed.endDate,
-    travelerCount: Math.max(1, toAmount(t.travelerCount) || seed.travelerCount),
+    title,
+    destination,
+    ...(chip ? { chip } : {}),
+    ...(confirmed ? { confirmed } : {}),
+    startDate: typeof t.startDate === 'string' ? t.startDate : empty.startDate,
+    endDate: typeof t.endDate === 'string' ? t.endDate : empty.endDate,
+    travelerCount: Math.max(1, toAmount(t.travelerCount) || 1),
     prepaid,
     categories: normalizedCategories,
-    days: days.length > 0 ? days : seed.days,
+    days,
   };
 }
 
 export type TripStore = {
-  trip: Trip;
+  trip: Trip | null;
+  createTrip: () => void;
   setCategoryAmount: (id: BudgetCategoryId, value: number) => void;
   setPrepaid: (value: number) => void;
   setTripTitle: (title: string) => void;
@@ -181,49 +187,72 @@ export type TripStore = {
 
 export const useTripStore = create<TripStore>()(
   persist(
-    (set, get) => ({
-      trip: createSeedTrip(),
+    (set) => ({
+      trip: null,
+
+      createTrip: () =>
+        set((state) => {
+          if (state.trip) return state;
+          const defaultTravelers = useSettingsStore.getState().defaultTravelers;
+          const trip = createEmptyTrip();
+          return { trip: { ...trip, travelerCount: Math.max(1, defaultTravelers) } };
+        }),
 
       setCategoryAmount: (id, value) =>
-        set((state) => ({
-          trip: {
-            ...state.trip,
-            categories: state.trip.categories.map((category) => {
-              if (category.id !== id || id === 'tickets') return category;
-              return { ...category, amount: toAmount(value), prepaid: 0 };
-            }),
-          },
-        })),
+        set((state) => {
+          if (!state.trip) return state;
+          return {
+            trip: {
+              ...state.trip,
+              categories: state.trip.categories.map((category) => {
+                if (category.id !== id || id === 'tickets') return category;
+                return { ...category, amount: toAmount(value), prepaid: 0 };
+              }),
+            },
+          };
+        }),
 
       setPrepaid: (value) =>
-        set((state) => ({
-          trip: { ...state.trip, prepaid: toAmount(value) },
-        })),
+        set((state) => {
+          if (!state.trip) return state;
+          return { trip: { ...state.trip, prepaid: toAmount(value) } };
+        }),
 
       setTripTitle: (title) =>
-        set((state) => ({ trip: { ...state.trip, title } })),
+        set((state) => {
+          if (!state.trip) return state;
+          return { trip: { ...state.trip, title } };
+        }),
 
       setTripDestination: (destination) =>
-        set((state) => ({ trip: { ...state.trip, destination } })),
+        set((state) => {
+          if (!state.trip) return state;
+          return { trip: { ...state.trip, destination } };
+        }),
 
       setTripDates: (startDate, endDate) => {
         const safeEnd = endDate < startDate ? startDate : endDate;
-        set((state) => ({
-          trip: { ...state.trip, startDate, endDate: safeEnd },
-        }));
+        set((state) => {
+          if (!state.trip) return state;
+          return { trip: { ...state.trip, startDate, endDate: safeEnd } };
+        });
       },
 
       setTravelerCount: (count) =>
-        set((state) => ({
-          trip: {
-            ...state.trip,
-            travelerCount: Math.max(1, Math.round(toAmount(count) || 1)),
-          },
-        })),
+        set((state) => {
+          if (!state.trip) return state;
+          return {
+            trip: {
+              ...state.trip,
+              travelerCount: Math.max(1, Math.round(toAmount(count) || 1)),
+            },
+          };
+        }),
 
       addDay: (name) => {
         const dayId = makeId('day');
         set((state) => {
+          if (!state.trip) return state;
           const nextNumber = state.trip.days.length + 1;
           const trimmed = name?.trim() ?? '';
           const day: TripDay = {
@@ -239,6 +268,7 @@ export const useTripStore = create<TripStore>()(
 
       renameDay: (dayId, name) =>
         set((state) => {
+          if (!state.trip) return state;
           const index = state.trip.days.findIndex((day) => day.id === dayId);
           if (index < 0) return state;
           const trimmed = name.trim();
@@ -251,6 +281,7 @@ export const useTripStore = create<TripStore>()(
 
       removeDay: (dayId) =>
         set((state) => {
+          if (!state.trip) return state;
           if (state.trip.days.length <= 1) return state;
           const days = state.trip.days.filter((day) => day.id !== dayId);
           return { trip: { ...state.trip, days } };
@@ -261,6 +292,7 @@ export const useTripStore = create<TripStore>()(
         if (!monument) return;
         const stop: TripStop = stopFromMonument(monument);
         set((state) => {
+          if (!state.trip) return state;
           const days = state.trip.days.map((day) =>
             day.id === dayId ? { ...day, stops: [...day.stops, stop] } : day,
           );
@@ -270,6 +302,7 @@ export const useTripStore = create<TripStore>()(
 
       removeStop: (dayId, stopId) =>
         set((state) => {
+          if (!state.trip) return state;
           const days = state.trip.days.map((day) => {
             if (day.id !== dayId) return day;
             return {
@@ -282,6 +315,7 @@ export const useTripStore = create<TripStore>()(
 
       moveStop: (dayId, stopId, direction) =>
         set((state) => {
+          if (!state.trip) return state;
           const days = state.trip.days.map((day) => {
             if (day.id !== dayId) return day;
             const index = day.stops.findIndex((stop) => stop.id === stopId);
@@ -297,19 +331,18 @@ export const useTripStore = create<TripStore>()(
         }),
 
       resetTrip: () => {
-        const defaultTravelers = useSettingsStore.getState().defaultTravelers;
-        const trip = createSeedTrip();
-        set({ trip: { ...trip, travelerCount: defaultTravelers } });
+        set({ trip: null });
       },
     }),
     {
       name: 'bharat-darshan-trip-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
         const state = (persisted as { trip?: unknown }) ?? {};
-        if (version < 2) {
-          return { trip: sanitizeTrip(state.trip) };
+        if (version < 3) {
+          const trip = sanitizeTrip(state.trip);
+          return { trip };
         }
         return { trip: sanitizeTrip(state.trip) };
       },

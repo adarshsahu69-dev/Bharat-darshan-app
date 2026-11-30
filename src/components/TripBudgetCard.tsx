@@ -37,7 +37,40 @@ export function TripBudgetCard({ budget, onPress }: Props) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
-  const progress = budget.total > 0 ? Math.min(1, budget.prepaid / budget.total) : 0;
+  if (budget.total === 0) {
+    return (
+      <View style={styles.card}>
+        <Text
+          style={[
+            theme.typography.labelSm,
+            { color: theme.colors.primary, textTransform: 'uppercase' },
+          ]}
+        >
+          Budget Allocation
+        </Text>
+        <Text
+          style={[
+            theme.typography.bodyMd,
+            { color: theme.colors.onSurfaceVariant, marginTop: theme.spacing.sm },
+          ]}
+        >
+          No budget added yet
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add Budget"
+          onPress={onPress}
+          style={({ pressed }) => [styles.addBudgetButton, pressed && { opacity: 0.9 }]}
+        >
+          <Text style={[theme.typography.labelMd, { color: theme.colors.onPrimary }]}>
+            Add Budget
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const progress = Math.min(1, budget.prepaid / budget.total);
   const amounts = {
     tickets: budget.tickets,
     travel: budget.travel,
@@ -90,7 +123,7 @@ export function TripBudgetCard({ budget, onPress }: Props) {
       <View style={styles.bar}>
         {CATEGORY_META.map((category) => {
           const amount = amounts[category.id];
-          const flex = budget.total > 0 ? amount / budget.total : 0;
+          const flex = amount / budget.total;
           if (flex <= 0) return null;
           return (
             <View
@@ -102,7 +135,6 @@ export function TripBudgetCard({ budget, onPress }: Props) {
             />
           );
         })}
-        {budget.total === 0 ? <View style={[styles.segment, { flex: 1, backgroundColor: theme.colors.surfaceContainerHigh }]} /> : null}
       </View>
 
       <View style={styles.progressTrack}>
@@ -175,6 +207,16 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       paddingTop: theme.spacing.sm,
       borderTopWidth: 1,
       borderTopColor: `${theme.colors.outlineVariant}4D`,
+    },
+    addBudgetButton: {
+      alignSelf: 'flex-start',
+      marginTop: theme.spacing.md,
+      paddingHorizontal: theme.spacing.lg,
+      paddingVertical: theme.spacing.sm,
+      borderRadius: theme.radii.chip,
+      backgroundColor: theme.colors.primary,
+      minHeight: 44,
+      justifyContent: 'center',
     },
   });
 }

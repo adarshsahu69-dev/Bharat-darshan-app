@@ -30,7 +30,7 @@ export function AddToTripSheet({
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
-  const days = useTripStore((state) => state.trip.days);
+  const days = useTripStore((state) => state.trip?.days ?? []);
   const addStopToDay = useTripStore((state) => state.addStopToDay);
 
   const handleSelect = (dayId: string, dayTitle: string) => {

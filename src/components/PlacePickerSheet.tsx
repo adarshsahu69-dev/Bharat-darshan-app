@@ -31,7 +31,7 @@ export function PlacePickerSheet({ visible, dayId, onClose }: Props) {
   const { data: monuments, isPending, isError, refetch } = useMonuments();
   const { isFallback } = useIsOfflineFallback();
 
-  const days = useTripStore((state) => state.trip.days);
+  const days = useTripStore((state) => state.trip?.days ?? []);
   const addStopToDay = useTripStore((state) => state.addStopToDay);
 
   const day = days.find((item) => item.id === dayId);

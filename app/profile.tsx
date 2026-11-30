@@ -66,7 +66,7 @@ export default function ProfileScreen() {
   const exploredStates = useMemo<ExploredState[]>(() => {
     const savedSet = new Set(savedIds);
     const tripMonumentIds = new Set<string>();
-    for (const day of trip.days) {
+    for (const day of trip?.days ?? []) {
       for (const stop of day.stops) {
         if (stop.monumentId) tripMonumentIds.add(stop.monumentId);
       }
@@ -80,10 +80,10 @@ export default function ProfileScreen() {
     return Array.from(counts.entries())
       .map(([state, count]) => ({ state, count }))
       .sort((a, b) => a.state.localeCompare(b.state));
-  }, [monuments, savedIds, trip.days]);
+  }, [monuments, savedIds, trip?.days]);
 
   const statesExplored = exploredStates.length;
-  const tripsPlanned = trip.days.length > 0 ? 1 : 0;
+  const tripsPlanned = trip ? 1 : 0;
   const showPhoto = Boolean(photoUri) && !imageError;
 
   const openEdit = () => {

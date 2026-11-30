@@ -41,8 +41,10 @@ export function BudgetEditSheet({ visible, onClose }: Props) {
   const setCategoryAmount = useTripStore((state) => state.setCategoryAmount);
   const setPrepaid = useTripStore((state) => state.setPrepaid);
 
-  const budget = computeTripBudgetFromTrip(trip);
+  const budget = computeTripBudgetFromTrip(trip ?? { days: [], travelerCount: 1, prepaid: 0, categories: [] });
   const progress = budget.total > 0 ? Math.min(1, budget.prepaid / budget.total) : 0;
+
+  if (!trip) return null;
 
   return (
     <BottomSheet

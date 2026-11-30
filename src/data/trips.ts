@@ -54,6 +54,8 @@ export type TripDay = {
 export type Trip = {
   title: string;
   destination: string;
+  chip?: string;
+  confirmed?: string;
   /** ISO dates. */
   startDate: string;
   endDate: string;
@@ -63,20 +65,6 @@ export type Trip = {
   categories: TripBudgetCategory[];
   days: TripDay[];
 };
-
-export type TripTraveler = {
-  id: string;
-  name: string;
-  image: string;
-};
-
-/** Small, reliable avatar photos for the traveler row. */
-export const tripTravelerImages = [
-  'https://i.pravatar.cc/100?img=12',
-  'https://i.pravatar.cc/100?img=5',
-  'https://i.pravatar.cc/100?img=9',
-  'https://i.pravatar.cc/100?img=32',
-];
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -255,88 +243,27 @@ export function stopFromMonument(monument: Monument, index = 0): TripStop {
   };
 }
 
-/* --------------------------------------------------------------- seed trip */
+/* --------------------------------------------------------------- empty trip */
 
-type DayBlueprint = {
-  id: string;
-  title: string;
-  date: string;
-  monumentIds: string[];
-};
-
-const DAY_BLUEPRINTS: DayBlueprint[] = [
-  {
-    id: 'day-1',
-    title: 'Amber & Forts',
-    date: '2026-12-12',
-    monumentIds: ['amber-fort', 'jaigarh-fort', 'nahargarh-fort', 'jal-mahal'],
-  },
-  {
-    id: 'day-2',
-    title: 'Old Pink City',
-    date: '2026-12-13',
-    monumentIds: ['hawa-mahal', 'city-palace-jaipur', 'albert-hall'],
-  },
-  {
-    id: 'day-3',
-    title: 'Sunset & Farewell',
-    date: '2026-12-14',
-    monumentIds: ['nahargarh-fort', 'jal-mahal'],
-  },
-];
-
-function seedStops(day: DayBlueprint): TripStop[] {
-  return day.monumentIds
-    .map((monumentId, index) => {
-      const monument = getMonument(monumentId);
-      if (!monument) {
-        return null;
-      }
-      const stop = stopFromMonument(monument, index);
-      return { ...stop, id: `${day.id}-${monumentId}` };
-    })
-    .filter((stop): stop is TripStop => stop !== null);
-}
-
-/** Build the default trip the store hydrates with. */
-export function createSeedTrip(): Trip {
-  const days: TripDay[] = DAY_BLUEPRINTS.map((blueprint) => ({
-    id: blueprint.id,
-    title: blueprint.title,
-    date: blueprint.date,
-    stops: seedStops(blueprint),
-  }));
-
-  const categories: TripBudgetCategory[] = [
-    { id: 'tickets', label: 'Tickets', amount: 0, prepaid: 0, color: 'primary' },
-    { id: 'travel', label: 'Travel', amount: 4200, prepaid: 0, color: 'gold' },
-    { id: 'guides', label: 'Guides', amount: 3500, prepaid: 0, color: 'emerald' },
-    { id: 'food', label: 'Food', amount: 5000, prepaid: 0, color: 'secondary' },
-  ];
-
+/** Build a new trip with no sample data. */
+export function createEmptyTrip(): Trip {
+  const today = new Date().toISOString().slice(0, 10);
   return {
-    title: 'Royal Heritage of Rajasthan',
-    destination: 'Jaipur & Amer',
-    startDate: '2026-12-12',
-    endDate: '2026-12-14',
-    travelerCount: 4,
-    prepaid: 6000,
-    categories,
-    days,
+    title: '',
+    destination: '',
+    startDate: today,
+    endDate: today,
+    travelerCount: 1,
+    prepaid: 0,
+    categories: [
+      { id: 'tickets', label: 'Tickets', amount: 0, prepaid: 0, color: 'primary' },
+      { id: 'travel', label: 'Travel', amount: 0, prepaid: 0, color: 'gold' },
+      { id: 'guides', label: 'Guides', amount: 0, prepaid: 0, color: 'emerald' },
+      { id: 'food', label: 'Food', amount: 0, prepaid: 0, color: 'secondary' },
+    ],
+    days: [],
   };
 }
 
 /** All catalogue monuments, handy for the place picker. */
 export const tripPickerMonuments: Monument[] = allMonuments;
-
-/* ------------------------------------------------- legacy compatibility ---- */
-
-/** @deprecated Use the store instead. Kept so older imports still resolve. */
-export const tripHeader = {
-  chip: 'Rajasthan Circuit',
-  title: 'Royal Heritage of Rajasthan',
-  subtitle: 'Jaipur & Amer',
-  dates: '3 Days · 12 – 14 Dec 2026',
-  confirmed: 'Confirmed Trip',
-  travelerCount: 4,
-};

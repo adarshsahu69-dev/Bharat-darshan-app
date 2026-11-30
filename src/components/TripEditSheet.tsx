@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -16,51 +16,64 @@ type Props = {
   onClose: () => void;
 };
 
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 /**
- * Edit the trip header: title, destination, start/end dates and traveler count.
- * Changes are applied to the store as the user types so the card behind the
- * sheet reflects them immediately.
+ * Create or edit the trip header: title, destination, dates and traveler count.
  */
 export function TripEditSheet({ visible, onClose }: Props) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   const trip = useTripStore((state) => state.trip);
+  const createTrip = useTripStore((state) => state.createTrip);
   const setTripTitle = useTripStore((state) => state.setTripTitle);
   const setTripDestination = useTripStore((state) => state.setTripDestination);
   const setTripDates = useTripStore((state) => state.setTripDates);
   const setTravelerCount = useTripStore((state) => state.setTravelerCount);
 
-  const [title, setTitle] = useState(trip.title);
-  const [destination, setDestination] = useState(trip.destination);
-  const [startDate, setStartDate] = useState(trip.startDate);
-  const [endDate, setEndDate] = useState(trip.endDate);
-  const [travelers, setTravelers] = useState(String(trip.travelerCount));
+  const [title, setTitle] = useState(trip?.title ?? '');
+  const [destination, setDestination] = useState(trip?.destination ?? '');
+  const [startDate, setStartDate] = useState(trip?.startDate ?? todayIso());
+  const [endDate, setEndDate] = useState(trip?.endDate ?? todayIso());
+  const [travelers, setTravelers] = useState(String(trip?.travelerCount ?? 1));
+
+  useEffect(() => {
+    if (!visible) return;
+    setTitle(trip?.title ?? '');
+    setDestination(trip?.destination ?? '');
+    setStartDate(trip?.startDate ?? todayIso());
+    setEndDate(trip?.endDate ?? todayIso());
+    setTravelers(String(trip?.travelerCount ?? 1));
+  }, [visible, trip]);
 
   const commit = () => {
-    if (title.trim()) {
-      setTripTitle(title.trim());
+    if (!trip) {
+      createTrip();
     }
-    if (destination.trim()) {
-      setTripDestination(destination.trim());
-    }
+    setTripTitle(title.trim());
+    setTripDestination(destination.trim());
     setTripDates(startDate, endDate);
     setTravelerCount(Number(travelers.replace(/[^0-9]/g, '')) || 1);
     onClose();
   };
 
+  const isCreate = !trip;
+
   return (
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      title="Edit trip"
-      subtitle="Update the trip header"
+      title={isCreate ? 'Create trip' : 'Edit trip'}
+      subtitle={isCreate ? 'Add your trip details' : 'Update the trip header'}
     >
-      <Field label="Trip title">
+      <Field label="Trip name">
         <TextInput
           value={title}
           onChangeText={setTitle}
-          placeholder="Royal Heritage of Rajasthan"
+          placeholder="Trip name"
           placeholderTextColor={`${theme.colors.onSurfaceVariant}80`}
           style={[theme.typography.bodyMd, styles.input]}
         />
@@ -70,7 +83,7 @@ export function TripEditSheet({ visible, onClose }: Props) {
         <TextInput
           value={destination}
           onChangeText={setDestination}
-          placeholder="Jaipur & Amer"
+          placeholder="Destination"
           placeholderTextColor={`${theme.colors.onSurfaceVariant}80`}
           style={[theme.typography.bodyMd, styles.input]}
         />
@@ -107,7 +120,7 @@ export function TripEditSheet({ visible, onClose }: Props) {
         <TextInput
           value={travelers}
           onChangeText={(text) => setTravelers(text.replace(/[^0-9]/g, ''))}
-          placeholder="4"
+          placeholder="1"
           placeholderTextColor={`${theme.colors.onSurfaceVariant}80`}
           keyboardType="number-pad"
           style={[theme.typography.bodyMd, styles.input]}
@@ -125,7 +138,11 @@ export function TripEditSheet({ visible, onClose }: Props) {
         </Text>
         <View style={styles.buttonRow}>
           <ActionButton label="Cancel" onPress={onClose} />
-          <ActionButton label="Save changes" primary onPress={commit} />
+          <ActionButton
+            label={isCreate ? 'Create trip' : 'Save changes'}
+            primary
+            onPress={commit}
+          />
         </View>
       </View>
     </BottomSheet>

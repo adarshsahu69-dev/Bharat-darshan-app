@@ -2,18 +2,14 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SafeImage } from '@/components/SafeImage';
-import { TripTraveler } from '@/data/trips';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type Props = {
-  chip: string;
-  title: string;
-  subtitle: string;
-  dates: string;
-  confirmed: string;
-  travelers: TripTraveler[];
-  extraCount: number;
+  chip?: string;
+  title?: string;
+  subtitle?: string;
+  dates?: string;
+  confirmed?: string;
   onShare?: () => void;
   onEdit?: () => void;
 };
@@ -24,8 +20,6 @@ export function TripHeaderCard({
   subtitle,
   dates,
   confirmed,
-  travelers,
-  extraCount,
   onShare,
   onEdit,
 }: Props) {
@@ -35,13 +29,17 @@ export function TripHeaderCard({
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
-        <View style={styles.chip}>
-          <Text
-            style={[theme.typography.labelSm, { color: theme.colors.primary }]}
-          >
-            {chip}
-          </Text>
-        </View>
+        {chip ? (
+          <View style={styles.chip}>
+            <Text
+              style={[theme.typography.labelSm, { color: theme.colors.primary }]}
+            >
+              {chip}
+            </Text>
+          </View>
+        ) : (
+          <View />
+        )}
 
         <View style={styles.actionRow}>
           <TripIconButton
@@ -53,97 +51,62 @@ export function TripHeaderCard({
         </View>
       </View>
 
-      <Text
-        style={[
-          theme.typography.headlineMd,
-          { color: theme.colors.secondary, marginTop: theme.spacing.sm },
-        ]}
-      >
-        {title}
-      </Text>
-      <Text
-        style={[
-          theme.typography.bodyMd,
-          { color: theme.colors.onSurfaceVariant, marginTop: 2 },
-        ]}
-      >
-        {subtitle}
-      </Text>
-
-      <View style={styles.dateRow}>
-        <MaterialIcons
-          name="calendar-month"
-          size={14}
-          color={theme.colors.primary}
-        />
+      {title ? (
         <Text
           style={[
-            theme.typography.labelMdStrong,
-            { color: theme.colors.onSurface },
+            theme.typography.headlineMd,
+            { color: theme.colors.secondary, marginTop: theme.spacing.sm },
           ]}
         >
-          {dates}
+          {title}
         </Text>
-      </View>
+      ) : null}
+      {subtitle ? (
+        <Text
+          style={[
+            theme.typography.bodyMd,
+            { color: theme.colors.onSurfaceVariant, marginTop: 2 },
+          ]}
+        >
+          {subtitle}
+        </Text>
+      ) : null}
 
-      <View style={styles.footer}>
-        <View style={styles.travelerRow}>
-          <View style={styles.avatars}>
-            {travelers.slice(0, 3).map((traveler, index) => (
-              <View
-                key={traveler.id}
-                style={[
-                  styles.avatar,
-                  index > 0 && { marginLeft: -10 },
-                  index === 2 && { zIndex: -1 },
-                ]}
-              >
-                <SafeImage
-                  uri={traveler.image}
-                  width={30}
-                  height={30}
-                  containerStyle={styles.avatarImage}
-                  contentFit="cover"
-                  accessibilityLabel={traveler.name}
-                  iconName="person"
-                  iconSize={14}
-                />
-              </View>
-            ))}
-            {extraCount > 0 ? (
-              <View
-                style={[
-                  styles.avatar,
-                  styles.avatarMore,
-                  { marginLeft: -10, zIndex: -2 },
-                ]}
-              >
-                <Text
-                  style={[
-                    theme.typography.labelSm,
-                    { color: theme.colors.onPrimary },
-                  ]}
-                >
-                  +{extraCount}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-
-        <View style={styles.confirmed}>
+      {dates ? (
+        <View style={styles.dateRow}>
           <MaterialIcons
-            name="verified"
-            size={12}
-            color={theme.colors.onGold}
+            name="calendar-month"
+            size={14}
+            color={theme.colors.primary}
           />
           <Text
-            style={[theme.typography.labelSm, { color: theme.colors.onGold }]}
+            style={[
+              theme.typography.labelMdStrong,
+              { color: theme.colors.onSurface },
+            ]}
           >
-            {confirmed}
+            {dates}
           </Text>
         </View>
-      </View>
+      ) : null}
+
+      {confirmed ? (
+        <View style={styles.footer}>
+          <View />
+          <View style={styles.confirmed}>
+            <MaterialIcons
+              name="verified"
+              size={12}
+              color={theme.colors.onGold}
+            />
+            <Text
+              style={[theme.typography.labelSm, { color: theme.colors.onGold }]}
+            >
+              {confirmed}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -221,32 +184,6 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       paddingTop: theme.spacing.md,
       borderTopWidth: 1,
       borderTopColor: `${theme.colors.outlineVariant}4D`,
-    },
-    travelerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    avatars: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    avatar: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      borderWidth: 2,
-      borderColor: theme.colors.surfaceContainerLow,
-      overflow: 'hidden',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarImage: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-    },
-    avatarMore: {
-      backgroundColor: theme.colors.primary,
     },
     confirmed: {
       flexDirection: 'row',
