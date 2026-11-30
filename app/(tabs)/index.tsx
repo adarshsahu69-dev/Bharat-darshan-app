@@ -19,8 +19,8 @@ import { ProfileAvatarButton } from '@/components/ProfileAvatarButton';
 import { SearchBar } from '@/components/SearchBar';
 import { SectionHeader } from '@/components/SectionHeader';
 import { CategoryId, homeCategories } from '@/data/monuments';
+import { useAuth } from '@/context/AuthContext';
 import { filterMonumentList, useMonuments } from '@/data/useMonuments';
-import { useProfileStore } from '@/store/profileStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -277,7 +277,20 @@ function HomeHeader({
 }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const displayName = useProfileStore((state) => state.displayName);
+  const { user } = useAuth();
+
+  // Use the user's first name; fall back to email prefix or Traveller for guests.
+  const firstName = user
+    ? (
+        (typeof user.user_metadata?.name === 'string' && user.user_metadata.name.trim()) ||
+        (typeof user.user_metadata?.full_name === 'string' &&
+          user.user_metadata.full_name.trim()) ||
+        user.email?.split('@')[0] ||
+        'Traveller'
+      )
+        .trim()
+        .split(/\s+/)[0]
+    : 'Traveller';
 
   return (
     <SafeAreaView
@@ -305,7 +318,7 @@ function HomeHeader({
                 },
               ]}
             >
-              Namaste, {displayName}
+              Namaste, {firstName}
             </Text>
             <Text
               style={[

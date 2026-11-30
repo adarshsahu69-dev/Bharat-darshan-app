@@ -1,9 +1,11 @@
+import { MaterialIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { getInitials, useProfileStore } from '@/store/profileStore';
+import { useAuth } from '@/context/AuthContext';
+import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type Props = {
@@ -12,6 +14,14 @@ type Props = {
   onPress?: () => void;
 };
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  const first = parts[0][0] ?? '';
+  const second = parts.length > 1 ? parts[parts.length - 1][0] ?? '' : '';
+  return `${first}${second}`.toUpperCase() || 'U';
+}
+
 export function ProfileAvatarButton({
   size = 40,
   accessibilityLabel = 'Open profile',
@@ -19,17 +29,34 @@ export function ProfileAvatarButton({
 }: Props) {
   const theme = useTheme();
   const router = useRouter();
-  const displayName = useProfileStore((state) => state.displayName);
-  const photoUri = useProfileStore((state) => state.photoUri);
-  const initials = useMemo(() => getInitials(displayName), [displayName]);
+  const { user } = useAuth();
   const [imageError, setImageError] = useState(false);
   const styles = useMemo(() => makeStyles(theme, size), [theme, size]);
 
+  // Build avatar URL for logged-in users.
+  const avatarUrl = user?.id
+    ? supabase.storage.from('avatars').getPublicUrl(`${user.id}/avatar.jpg`).data.publicUrl
+    : null;
+  const avatarVersion =
+    typeof user?.user_metadata?.avatar_updated_at === 'string'
+      ? user.user_metadata.avatar_updated_at
+      : '';
+  const avatarSrc = avatarUrl
+    ? `${avatarUrl}?v=${encodeURIComponent(avatarVersion)}`
+    : null;
+
   useEffect(() => {
     setImageError(false);
-  }, [photoUri]);
+  }, [avatarSrc]);
 
-  const showPhoto = Boolean(photoUri) && !imageError;
+  const displayName =
+    (typeof user?.user_metadata?.name === 'string' && user.user_metadata.name.trim()) ||
+    (typeof user?.user_metadata?.full_name === 'string' &&
+      user.user_metadata.full_name.trim()) ||
+    user?.email?.split('@')[0] ||
+    '';
+  const initials = useMemo(() => getInitials(displayName), [displayName]);
+  const showPhoto = Boolean(user) && Boolean(avatarSrc) && !imageError;
 
   return (
     <Pressable
@@ -39,19 +66,25 @@ export function ProfileAvatarButton({
       hitSlop={8}
       style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]}
     >
-      {showPhoto ? (
+      {showPhoto && avatarSrc ? (
         <Image
-          source={{ uri: photoUri as string }}
+          source={{ uri: avatarSrc }}
           style={styles.image}
           contentFit="cover"
           onError={() => setImageError(true)}
           transition={100}
         />
+      ) : user ? (
+        <View style={styles.fallback}>
+          <Text style={[theme.typography.labelMdBold, styles.text]}>{initials}</Text>
+        </View>
       ) : (
         <View style={styles.fallback}>
-          <Text style={[theme.typography.labelMdBold, styles.text]}>
-            {initials}
-          </Text>
+          <MaterialIcons
+            name="person-outline"
+            size={Math.max(18, Math.round(size * 0.55))}
+            color={theme.colors.primary}
+          />
         </View>
       )}
     </Pressable>

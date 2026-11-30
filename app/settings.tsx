@@ -5,12 +5,14 @@ import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -18,7 +20,9 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { APP_SHARE_URL } from '@/content/app';
 import { CONTACT_EMAIL } from '@/content/privacy';
+import { useAuth } from '@/context/AuthContext';
 import { useMonuments } from '@/data/useMonuments';
+import { supabase } from '@/lib/supabase';
 import { useBookmarkStore } from '@/store/bookmarkStore';
 import {
   MAX_TRAVELERS,
@@ -58,6 +62,10 @@ export default function SettingsScreen() {
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [statePickerOpen, setStatePickerOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const { user, signOut } = useAuth();
 
   const states = useMemo(
     () => Array.from(new Set((monuments ?? []).map((m) => m.state))).sort(),
@@ -127,6 +135,23 @@ export default function SettingsScreen() {
         },
       ],
     );
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText !== 'DELETE') return;
+    setDeleteBusy(true);
+    const { error } = await supabase.functions.invoke('delete-user');
+    setDeleteBusy(false);
+    if (error) {
+      Alert.alert(
+        'Could not delete account',
+        'Please try again later. If the problem continues, contact support.',
+      );
+      return;
+    }
+    setDeleteOpen(false);
+    setDeleteConfirmText('');
+    await signOut();
   };
 
   return (
@@ -312,6 +337,23 @@ export default function SettingsScreen() {
           </View>
         </Section>
 
+        {user ? (
+          <Section title="Danger zone">
+            <View style={styles.card}>
+              <ActionRow
+                icon="delete-forever"
+                label="Delete Account"
+                description="Permanently delete your account and data"
+                destructive
+                onPress={() => {
+                  setDeleteConfirmText('');
+                  setDeleteOpen(true);
+                }}
+              />
+            </View>
+          </Section>
+        ) : null}
+
         <Text style={[theme.typography.bodySm, { color: theme.colors.onSurfaceVariant, textAlign: 'center' }]}>
           Bharat Darshan v{version}
         </Text>
@@ -351,6 +393,47 @@ export default function SettingsScreen() {
               {homeState === s ? <MaterialIcons name="check" size={20} color={theme.colors.primary} /> : null}
             </Pressable>
           ))}
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={deleteOpen}
+        onClose={() => {
+          if (deleteBusy) return;
+          setDeleteOpen(false);
+          setDeleteConfirmText('');
+        }}
+        title="Delete account"
+        subtitle="This will permanently delete your account. Type DELETE to confirm."
+      >
+        <View style={styles.deleteSheet}>
+          <TextInput
+            value={deleteConfirmText}
+            onChangeText={setDeleteConfirmText}
+            placeholder="Type DELETE"
+            placeholderTextColor={`${theme.colors.onSurfaceVariant}80`}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            accessibilityLabel="Type DELETE to confirm"
+            style={styles.deleteInput}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Confirm delete account"
+            onPress={handleDeleteAccount}
+            disabled={deleteBusy || deleteConfirmText !== 'DELETE'}
+            style={({ pressed }) => [
+              styles.deleteConfirmButton,
+              (deleteBusy || deleteConfirmText !== 'DELETE') && styles.deleteConfirmDisabled,
+              pressed && deleteConfirmText === 'DELETE' && !deleteBusy && { opacity: 0.85 },
+            ]}
+          >
+            {deleteBusy ? (
+              <ActivityIndicator color={theme.colors.onPrimary} />
+            ) : (
+              <Text style={styles.deleteConfirmText}>Delete Account</Text>
+            )}
+          </Pressable>
         </View>
       </BottomSheet>
     </View>
@@ -484,6 +567,32 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       paddingHorizontal: theme.spacing.sm,
       borderRadius: theme.radii.default,
       minHeight: 48,
+    },
+    deleteSheet: { gap: theme.spacing.md },
+    deleteInput: {
+      ...theme.typography.bodyMd,
+      borderWidth: 1,
+      borderColor: `${theme.colors.error}66`,
+      borderRadius: theme.radii.default,
+      backgroundColor: theme.colors.surfaceContainerLow,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.sm,
+      color: theme.colors.onSurface,
+      minHeight: 44,
+    },
+    deleteConfirmButton: {
+      backgroundColor: theme.colors.error,
+      borderRadius: theme.radii.chip,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: theme.spacing.md,
+    },
+    deleteConfirmDisabled: { opacity: 0.45 },
+    deleteConfirmText: {
+      ...theme.typography.labelMd,
+      color: theme.colors.onPrimary,
+      fontWeight: '700',
     },
   });
 }

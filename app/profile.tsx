@@ -54,7 +54,6 @@ export default function ProfileScreen() {
 
   const [statesOpen, setStatesOpen] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const [deleteBusy, setDeleteBusy] = useState(false);
 
   // Load saved/trip stats from Supabase for the signed-in user only.
   const statsQuery = useQuery({
@@ -121,33 +120,6 @@ export default function ProfileScreen() {
         },
       },
     ]);
-  };
-
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete account',
-      'This will permanently delete your account. This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            setDeleteBusy(true);
-            const { error } = await supabase.functions.invoke('delete-user');
-            setDeleteBusy(false);
-            if (error) {
-              Alert.alert(
-                'Could not delete account',
-                'Please try again later. If the problem continues, contact support.',
-              );
-              return;
-            }
-            await signOut();
-          },
-        },
-      ],
-    );
   };
 
   // While auth is loading, show a simple loading state.
@@ -316,19 +288,7 @@ export default function ProfileScreen() {
           ))}
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Delete Account"
-          onPress={handleDeleteAccount}
-          disabled={deleteBusy}
-          style={({ pressed }) => [styles.deleteButton, pressed && { opacity: 0.85 }]}
-        >
-          {deleteBusy ? (
-            <ActivityIndicator color={theme.colors.error} />
-          ) : (
-            <Text style={[theme.typography.labelMd, { color: theme.colors.error }]}>Delete Account</Text>
-          )}
-        </Pressable>
+
       </ScrollView>
 
       <BottomSheet
@@ -570,15 +530,6 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       backgroundColor: theme.colors.surfaceContainer,
     },
     divider: { height: 1, backgroundColor: `${theme.colors.outlineVariant}66`, marginLeft: 68 },
-    deleteButton: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: theme.spacing.md,
-      borderRadius: theme.radii.chip,
-      borderWidth: 1,
-      borderColor: `${theme.colors.error}66`,
-      minHeight: 44,
-    },
     emptyStates: { alignItems: 'center', paddingVertical: theme.spacing.lg },
     stateList: { gap: 2 },
     stateRow: {
