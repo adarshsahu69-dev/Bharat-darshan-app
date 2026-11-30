@@ -1,30 +1,26 @@
 import { MaterialIcons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { CONTACT_EMAIL } from '@/content/privacy';
+import { fetchProfileStats } from '@/data/profileApi';
 import { useMonuments } from '@/data/useMonuments';
-import { useBookmarkStore } from '@/store/bookmarkStore';
-import {
-  getInitials,
-  MAX_DISPLAY_NAME_LENGTH,
-  useProfileStore,
-} from '@/store/profileStore';
-import { useTripStore } from '@/store/tripStore';
+import { useAuth } from '@/context/AuthContext';
+import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type RowProps = {
@@ -32,6 +28,7 @@ type RowProps = {
   label: string;
   onPress: () => void;
   accessibilityLabel?: string;
+  danger?: boolean;
 };
 
 type ExploredState = {
@@ -39,112 +36,73 @@ type ExploredState = {
   count: number;
 };
 
+// Get a short name to show in the avatar when there is no photo.
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  const first = parts[0][0] ?? '';
+  const second = parts.length > 1 ? parts[parts.length - 1][0] ?? '' : '';
+  return `${first}${second}`.toUpperCase() || 'U';
+}
+
 export default function ProfileScreen() {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const router = useRouter();
-
-  const displayName = useProfileStore((s) => s.displayName);
-  const photoUri = useProfileStore((s) => s.photoUri);
-  const setDisplayName = useProfileStore((s) => s.setDisplayName);
-  const setPhotoUri = useProfileStore((s) => s.setPhotoUri);
-  const savedIds = useBookmarkStore((s) => s.savedIds);
-  const trip = useTripStore((s) => s.trip);
+  const { user, loading: authLoading, signOut } = useAuth();
   const { data: monuments } = useMonuments();
 
-  const [editOpen, setEditOpen] = useState(false);
   const [statesOpen, setStatesOpen] = useState(false);
-  const [draftName, setDraftName] = useState(displayName);
   const [imageError, setImageError] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  // Load saved/trip stats from Supabase for the signed-in user only.
+  const statsQuery = useQuery({
+    queryKey: ['profile-stats', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: () => fetchProfileStats(user!.id),
+  });
+
+  const displayName =
+    (typeof user?.user_metadata?.full_name === 'string' &&
+      user.user_metadata.full_name.trim()) ||
+    user?.email ||
+    'User';
+  const email = user?.email ?? '';
+  const initials = useMemo(() => getInitials(displayName), [displayName]);
+
+  // Build a public URL for the avatar stored in Supabase Storage.
+  const avatarUrl = user?.id
+    ? supabase.storage.from('avatars').getPublicUrl(`${user.id}/avatar.jpg`).data.publicUrl
+    : null;
+  const avatarVersion =
+    typeof user?.user_metadata?.avatar_updated_at === 'string'
+      ? user.user_metadata.avatar_updated_at
+      : '';
+  const avatarSrc = avatarUrl
+    ? { uri: `${avatarUrl}?v=${encodeURIComponent(avatarVersion)}` }
+    : null;
+  const showPhoto = Boolean(avatarSrc) && !imageError;
 
   useEffect(() => {
     setImageError(false);
-  }, [photoUri]);
-
-  const initials = useMemo(() => getInitials(displayName), [displayName]);
+  }, [avatarUrl, avatarVersion]);
 
   const exploredStates = useMemo<ExploredState[]>(() => {
-    const savedSet = new Set(savedIds);
-    const tripMonumentIds = new Set<string>();
-    for (const day of trip?.days ?? []) {
-      for (const stop of day.stops) {
-        if (stop.monumentId) tripMonumentIds.add(stop.monumentId);
-      }
-    }
+    const stats = statsQuery.data;
+    if (!stats) return [];
+    const savedSet = new Set(stats.savedMonumentIds);
+    const tripSet = new Set(stats.tripMonumentIds);
     const counts = new Map<string, number>();
     for (const monument of monuments ?? []) {
-      if (savedSet.has(monument.id) || tripMonumentIds.has(monument.id)) {
+      if (savedSet.has(monument.id) || tripSet.has(monument.id)) {
         counts.set(monument.state, (counts.get(monument.state) ?? 0) + 1);
       }
     }
     return Array.from(counts.entries())
       .map(([state, count]) => ({ state, count }))
       .sort((a, b) => a.state.localeCompare(b.state));
-  }, [monuments, savedIds, trip?.days]);
-
-  const statesExplored = exploredStates.length;
-  const tripsPlanned = trip ? 1 : 0;
-  const showPhoto = Boolean(photoUri) && !imageError;
-
-  const openEdit = () => {
-    setDraftName(displayName);
-    setEditOpen(true);
-  };
-
-  const saveName = () => {
-    const trimmed = draftName.trim().slice(0, MAX_DISPLAY_NAME_LENGTH);
-    setDisplayName(trimmed.length > 0 ? trimmed : displayName);
-    setEditOpen(false);
-  };
-
-  const pickPhoto = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-      });
-      if (result.canceled || !result.assets[0]) return;
-      const asset = result.assets[0];
-      const baseDir = FileSystem.documentDirectory;
-      if (!baseDir) return;
-      const ext = asset.uri.split('.').pop()?.split('?')[0] || 'jpg';
-      const safeExt = /^[a-zA-Z0-9]+$/.test(ext) ? ext.toLowerCase() : 'jpg';
-      const dest = `${baseDir}profile-photo.${safeExt}`;
-      // Remove previous profile photos with other extensions.
-      const exts = ['jpg', 'jpeg', 'png', 'webp', 'heic', safeExt];
-      await Promise.all(
-        Array.from(new Set(exts)).map(async (e) => {
-          const p = `${baseDir}profile-photo.${e}`;
-          try {
-            const info = await FileSystem.getInfoAsync(p);
-            if (info.exists && p !== dest) await FileSystem.deleteAsync(p, { idempotent: true });
-          } catch {
-            /* ignore */
-          }
-        }),
-      );
-      await FileSystem.copyAsync({ from: asset.uri, to: dest });
-      setPhotoUri(dest);
-      setImageError(false);
-    } catch {
-      /* Picker/copy unavailable. */
-    }
-  };
-
-  const removePhoto = async () => {
-    const uri = photoUri;
-    setPhotoUri(null);
-    setImageError(false);
-    if (uri) {
-      try {
-        await FileSystem.deleteAsync(uri, { idempotent: true });
-      } catch {
-        /* ignore */
-      }
-    }
-  };
+  }, [monuments, statsQuery.data]);
 
   const openFeedback = () => {
     const subject = encodeURIComponent('Bharat Darshan feedback');
@@ -152,16 +110,110 @@ export default function ProfileScreen() {
     Linking.openURL(`mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`).catch(() => {});
   };
 
-  const openState = (state: string) => {
-    setStatesOpen(false);
-    router.push({ pathname: '/(tabs)/explore', params: { state } });
+  const handleSignOut = () => {
+    Alert.alert('Log out', 'Are you sure you want to log out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: async () => {
+          await signOut();
+        },
+      },
+    ]);
   };
 
-  const rows: RowProps[] = [
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete account',
+      'This will permanently delete your account. This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setDeleteBusy(true);
+            const { error } = await supabase.functions.invoke('delete-user');
+            setDeleteBusy(false);
+            if (error) {
+              Alert.alert(
+                'Could not delete account',
+                'Please try again later. If the problem continues, contact support.',
+              );
+              return;
+            }
+            await signOut();
+          },
+        },
+      ],
+    );
+  };
+
+  // While auth is loading, show a simple loading state.
+  if (authLoading) {
+    return (
+      <View style={styles.root}>
+        <ScreenHeader title="Profile" />
+        <View style={styles.centered}>
+          <ActivityIndicator color={theme.colors.primary} />
+        </View>
+      </View>
+    );
+  }
+
+  // Guest view: prompt sign in, hide personal profile details.
+  if (!user) {
+    return (
+      <View style={styles.root}>
+        <ScreenHeader title="Profile" />
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        >
+          <View style={styles.signInCard}>
+            <MaterialIcons name="person-outline" size={36} color={theme.colors.primary} />
+            <Text style={[theme.typography.headlineSm, styles.signInTitle]}>
+              Sign in to save places and plan trips
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Sign In / Create Account"
+              onPress={() =>
+                router.push({ pathname: '/(auth)/login', params: { redirect: '/profile' } })
+              }
+              style={({ pressed }) => [styles.primaryButton, pressed && { opacity: 0.9 }]}
+            >
+              <Text style={styles.primaryButtonText}>Sign In / Create Account</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.listCard}>
+            <MenuRow icon="settings" label="Settings" onPress={() => router.push('/settings')} />
+            <Divider />
+            <MenuRow icon="privacy-tip" label="Privacy Policy" onPress={() => router.push('/privacy')} />
+            <Divider />
+            <MenuRow icon="info-outline" label="About Bharat Darshan" onPress={() => router.push('/about')} />
+            <Divider />
+            <MenuRow icon="mail-outline" label="Send Feedback" onPress={openFeedback} />
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // Logged-in view.
+  const stats = statsQuery.data;
+  const statsLoading = statsQuery.isPending;
+  const statsError = statsQuery.isError;
+
+  const menuRows: RowProps[] = [
     { icon: 'settings', label: 'Settings', onPress: () => router.push('/settings') },
+    { icon: 'lock-outline', label: 'Change Password', onPress: () => router.push('/change-password') },
     { icon: 'privacy-tip', label: 'Privacy Policy', onPress: () => router.push('/privacy') },
     { icon: 'info-outline', label: 'About Bharat Darshan', onPress: () => router.push('/about') },
     { icon: 'mail-outline', label: 'Send Feedback', onPress: openFeedback },
+    { icon: 'logout', label: 'Log Out', onPress: handleSignOut },
   ];
 
   return (
@@ -171,14 +223,14 @@ export default function ProfileScreen() {
         <View style={styles.profileCard}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Edit profile photo"
-            onPress={openEdit}
+            accessibilityLabel="Edit profile"
+            onPress={() => router.push('/edit-profile')}
             style={({ pressed }) => [styles.avatarPressable, pressed && { opacity: 0.85 }]}
           >
             <View style={styles.avatar}>
-              {showPhoto ? (
+              {showPhoto && avatarSrc ? (
                 <Image
-                  source={{ uri: photoUri as string }}
+                  source={avatarSrc}
                   style={styles.avatarImage}
                   contentFit="cover"
                   onError={() => setImageError(true)}
@@ -197,10 +249,13 @@ export default function ProfileScreen() {
           <Text style={[theme.typography.headlineSm, { color: theme.colors.secondary, marginTop: theme.spacing.md }]}>
             {displayName}
           </Text>
+          <Text style={[theme.typography.bodySm, { color: theme.colors.onSurfaceVariant, marginTop: 2 }]}>
+            {email}
+          </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
-            onPress={openEdit}
+            onPress={() => router.push('/edit-profile')}
             hitSlop={8}
             style={({ pressed }) => [styles.editButton, pressed && { opacity: 0.85 }]}
           >
@@ -209,128 +264,72 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.statsRow}>
-          <StatCard
-            label="Places Saved"
-            value={savedIds.length}
-            hint="Save a place to start"
-            icon="bookmark"
-            onPress={() => router.push('/(tabs)/saved')}
-          />
-          <StatCard
-            label="Trips Planned"
-            value={tripsPlanned}
-            hint="Plan a trip to start"
-            icon="calendar-today"
-            onPress={() => router.push('/(tabs)/trips')}
-          />
-          <StatCard
-            label="States Explored"
-            value={statesExplored}
-            hint="Explore to start"
-            icon="map"
-            onPress={() => setStatesOpen(true)}
-          />
-        </View>
+        {statsLoading ? (
+          <View style={styles.statsRow}>
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+          </View>
+        ) : statsError ? (
+          <View style={styles.errorCard}>
+            <Text style={[theme.typography.bodyMd, { color: theme.colors.onSurfaceVariant, textAlign: 'center' }]}>
+              Could not load profile stats.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading profile stats"
+              onPress={() => statsQuery.refetch()}
+              style={({ pressed }) => [styles.retryButton, pressed && { opacity: 0.9 }]}
+            >
+              <Text style={[theme.typography.labelMd, { color: theme.colors.onPrimary }]}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.statsRow}>
+            <StatCard
+              label="Places Saved"
+              value={stats?.savedCount ?? 0}
+              icon="bookmark"
+              onPress={() => router.push('/(tabs)/saved')}
+            />
+            <StatCard
+              label="Trips Planned"
+              value={stats?.tripsPlanned ?? 0}
+              icon="calendar-today"
+              onPress={() => router.push('/(tabs)/trips')}
+            />
+            <StatCard
+              label="States Explored"
+              value={exploredStates.length}
+              icon="map"
+              onPress={() => setStatesOpen(true)}
+            />
+          </View>
+        )}
 
         <View style={styles.listCard}>
-          {rows.map((row, index) => (
+          {menuRows.map((row, index) => (
             <View key={row.label}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={row.accessibilityLabel ?? row.label}
-                onPress={row.onPress}
-                style={({ pressed }) => [
-                  styles.row,
-                  pressed && { backgroundColor: theme.colors.surfaceContainerLow },
-                ]}
-              >
-                <View style={styles.rowIcon}>
-                  <MaterialIcons name={row.icon} size={20} color={theme.colors.primary} />
-                </View>
-                <Text style={[theme.typography.bodyMd, { color: theme.colors.onSurface, flex: 1 }]}>
-                  {row.label}
-                </Text>
-                <MaterialIcons name="chevron-right" size={20} color={theme.colors.outline} />
-              </Pressable>
-              {index < rows.length - 1 ? <View style={styles.divider} /> : null}
+              <MenuRow {...row} />
+              {index < menuRows.length - 1 ? <Divider /> : null}
             </View>
           ))}
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete Account"
+          onPress={handleDeleteAccount}
+          disabled={deleteBusy}
+          style={({ pressed }) => [styles.deleteButton, pressed && { opacity: 0.85 }]}
+        >
+          {deleteBusy ? (
+            <ActivityIndicator color={theme.colors.error} />
+          ) : (
+            <Text style={[theme.typography.labelMd, { color: theme.colors.error }]}>Delete Account</Text>
+          )}
+        </Pressable>
       </ScrollView>
-
-      <BottomSheet
-        visible={editOpen}
-        onClose={() => setEditOpen(false)}
-        title="Edit profile"
-        subtitle="Update your name and photo"
-        showCloseButton={false}
-      >
-        <View style={styles.photoActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Choose photo from gallery"
-            onPress={pickPhoto}
-            style={({ pressed }) => [styles.photoActionBtn, pressed && { opacity: 0.85 }]}
-          >
-            <MaterialIcons name="photo-library" size={20} color={theme.colors.primary} />
-            <Text style={[theme.typography.bodyMd, { color: theme.colors.onSurface, flex: 1 }]}>
-              Choose from gallery
-            </Text>
-          </Pressable>
-          {photoUri ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Remove photo"
-              onPress={removePhoto}
-              style={({ pressed }) => [styles.photoActionBtn, pressed && { opacity: 0.85 }]}
-            >
-              <MaterialIcons name="delete-outline" size={20} color={theme.colors.error} />
-              <Text style={[theme.typography.bodyMd, { color: theme.colors.error, flex: 1 }]}>
-                Remove photo
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        <View style={styles.field}>
-          <Text style={[theme.typography.labelSm, { color: theme.colors.onSurfaceVariant, textTransform: 'uppercase' }]}>
-            Display name
-          </Text>
-          <TextInput
-            value={draftName}
-            onChangeText={(text) => setDraftName(text.slice(0, MAX_DISPLAY_NAME_LENGTH))}
-            placeholder="Traveler"
-            placeholderTextColor={`${theme.colors.onSurfaceVariant}80`}
-            maxLength={MAX_DISPLAY_NAME_LENGTH}
-            returnKeyType="done"
-            onSubmitEditing={saveName}
-            accessibilityLabel="Display name"
-            style={[theme.typography.bodyMd, styles.input]}
-          />
-          <Text style={[theme.typography.bodySm, { color: theme.colors.onSurfaceVariant }]}>
-            {draftName.length}/{MAX_DISPLAY_NAME_LENGTH}
-          </Text>
-        </View>
-        <View style={styles.sheetActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-            onPress={() => setEditOpen(false)}
-            style={({ pressed }) => [styles.cancelButton, pressed && { opacity: 0.85 }]}
-          >
-            <Text style={[theme.typography.labelMd, { color: theme.colors.secondary }]}>Cancel</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Save display name"
-            onPress={saveName}
-            style={({ pressed }) => [styles.saveButton, pressed && { opacity: 0.9 }]}
-          >
-            <Text style={[theme.typography.labelMd, { color: theme.colors.onPrimary }]}>Save</Text>
-          </Pressable>
-        </View>
-      </BottomSheet>
 
       <BottomSheet
         visible={statesOpen}
@@ -344,17 +343,6 @@ export default function ProfileScreen() {
             <Text style={[theme.typography.bodyMd, { color: theme.colors.onSurfaceVariant, textAlign: 'center', marginTop: theme.spacing.sm }]}>
               No states explored yet.
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Explore places"
-              onPress={() => {
-                setStatesOpen(false);
-                router.push('/(tabs)/explore');
-              }}
-              style={({ pressed }) => [styles.exploreBtn, pressed && { opacity: 0.9 }]}
-            >
-              <Text style={[theme.typography.labelMd, { color: theme.colors.onPrimary }]}>Explore Places</Text>
-            </Pressable>
           </View>
         ) : (
           <View style={styles.stateList}>
@@ -363,7 +351,10 @@ export default function ProfileScreen() {
                 key={item.state}
                 accessibilityRole="button"
                 accessibilityLabel={`${item.state}, ${item.count} places`}
-                onPress={() => openState(item.state)}
+                onPress={() => {
+                  setStatesOpen(false);
+                  router.push({ pathname: '/(tabs)/explore', params: { state: item.state } });
+                }}
                 style={({ pressed }) => [
                   styles.stateRow,
                   pressed && { backgroundColor: theme.colors.surfaceContainerLow },
@@ -385,22 +376,45 @@ export default function ProfileScreen() {
   );
 }
 
+function MenuRow({ icon, label, onPress, accessibilityLabel, danger }: RowProps) {
+  const theme = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const color = danger ? theme.colors.error : theme.colors.onSurface;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.colors.surfaceContainerLow }]}
+    >
+      <View style={styles.rowIcon}>
+        <MaterialIcons name={icon} size={20} color={danger ? theme.colors.error : theme.colors.primary} />
+      </View>
+      <Text style={[theme.typography.bodyMd, { color, flex: 1 }]}>{label}</Text>
+      <MaterialIcons name="chevron-right" size={20} color={theme.colors.outline} />
+    </Pressable>
+  );
+}
+
+function Divider() {
+  const theme = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  return <View style={styles.divider} />;
+}
+
 function StatCard({
   label,
   value,
-  hint,
   icon,
   onPress,
 }: {
   label: string;
   value: number;
-  hint: string;
   icon: keyof typeof MaterialIcons.glyphMap;
   onPress: () => void;
 }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const isEmpty = value === 0;
   return (
     <Pressable
       accessibilityRole="button"
@@ -412,32 +426,45 @@ function StatCard({
       <Text style={[theme.typography.headlineSm, { color: theme.colors.secondary, marginTop: 6 }]}>
         {value}
       </Text>
-      <Text
-        style={[
-          theme.typography.labelSm,
-          { color: theme.colors.onSurfaceVariant, marginTop: 2, textAlign: 'center' },
-        ]}
-      >
+      <Text style={[theme.typography.labelSm, { color: theme.colors.onSurfaceVariant, marginTop: 2, textAlign: 'center' }]}>
         {label}
       </Text>
-      {isEmpty ? (
-        <Text
-          style={[
-            theme.typography.bodySm,
-            { color: theme.colors.outline, marginTop: 4, textAlign: 'center', fontSize: 10, lineHeight: 13 },
-          ]}
-        >
-          {hint}
-        </Text>
-      ) : null}
     </Pressable>
   );
+}
+
+function SkeletonCard() {
+  const theme = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  return <View style={styles.skeletonCard} />;
 }
 
 function makeStyles(theme: ReturnType<typeof useTheme>) {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: theme.colors.background },
     content: { padding: theme.spacing.page, paddingBottom: theme.spacing.section, gap: theme.spacing.lg },
+    centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    signInCard: {
+      alignItems: 'center',
+      paddingVertical: theme.spacing.xl,
+      paddingHorizontal: theme.spacing.lg,
+      borderRadius: theme.radii.card,
+      backgroundColor: theme.colors.surfaceContainerLow,
+      borderWidth: 1,
+      borderColor: `${theme.colors.outlineVariant}66`,
+      gap: theme.spacing.md,
+    },
+    signInTitle: { color: theme.colors.secondary, textAlign: 'center' },
+    primaryButton: {
+      marginTop: theme.spacing.sm,
+      paddingHorizontal: theme.spacing.xl,
+      paddingVertical: theme.spacing.md,
+      borderRadius: theme.radii.chip,
+      backgroundColor: theme.colors.primary,
+      minHeight: 44,
+      justifyContent: 'center',
+    },
+    primaryButtonText: { ...theme.typography.labelMd, color: theme.colors.onPrimary, fontWeight: '700' },
     profileCard: {
       alignItems: 'center',
       paddingVertical: theme.spacing.xl,
@@ -494,7 +521,30 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       backgroundColor: theme.colors.surfaceContainerLow,
       borderWidth: 1,
       borderColor: `${theme.colors.outlineVariant}66`,
-      minHeight: 110,
+      minHeight: 96,
+    },
+    skeletonCard: {
+      flex: 1,
+      height: 96,
+      borderRadius: theme.radii.default,
+      backgroundColor: theme.colors.surfaceContainerHigh,
+    },
+    errorCard: {
+      alignItems: 'center',
+      padding: theme.spacing.lg,
+      borderRadius: theme.radii.default,
+      backgroundColor: theme.colors.surfaceContainerLow,
+      borderWidth: 1,
+      borderColor: `${theme.colors.outlineVariant}66`,
+      gap: theme.spacing.md,
+    },
+    retryButton: {
+      paddingHorizontal: theme.spacing.lg,
+      paddingVertical: theme.spacing.sm,
+      borderRadius: theme.radii.chip,
+      backgroundColor: theme.colors.primary,
+      minHeight: 44,
+      justifyContent: 'center',
     },
     listCard: {
       borderRadius: theme.radii.card,
@@ -520,59 +570,16 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       backgroundColor: theme.colors.surfaceContainer,
     },
     divider: { height: 1, backgroundColor: `${theme.colors.outlineVariant}66`, marginLeft: 68 },
-    photoActions: {
-      gap: theme.spacing.xs,
-      marginBottom: theme.spacing.sm,
-    },
-    photoActionBtn: {
-      flexDirection: 'row',
+    deleteButton: {
       alignItems: 'center',
-      gap: theme.spacing.md,
-      paddingVertical: 12,
-      paddingHorizontal: theme.spacing.sm,
-      borderRadius: theme.radii.default,
-      backgroundColor: theme.colors.surfaceContainerLow,
-    },
-    field: { gap: theme.spacing.xs },
-    input: {
+      justifyContent: 'center',
+      paddingVertical: theme.spacing.md,
+      borderRadius: theme.radii.chip,
       borderWidth: 1,
-      borderColor: `${theme.colors.outlineVariant}80`,
-      borderRadius: theme.radii.default,
-      backgroundColor: theme.colors.surfaceContainerLow,
-      paddingHorizontal: theme.spacing.md,
-      paddingVertical: theme.spacing.sm,
-      color: theme.colors.onSurface,
-      minHeight: 44,
-    },
-    sheetActions: { flexDirection: 'row', gap: theme.spacing.md },
-    cancelButton: {
-      flex: 1,
-      paddingVertical: theme.spacing.md,
-      borderRadius: theme.radii.chip,
-      backgroundColor: theme.colors.surfaceContainer,
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: 44,
-    },
-    saveButton: {
-      flex: 1,
-      paddingVertical: theme.spacing.md,
-      borderRadius: theme.radii.chip,
-      backgroundColor: theme.colors.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
+      borderColor: `${theme.colors.error}66`,
       minHeight: 44,
     },
     emptyStates: { alignItems: 'center', paddingVertical: theme.spacing.lg },
-    exploreBtn: {
-      marginTop: theme.spacing.md,
-      paddingHorizontal: theme.spacing.xl,
-      paddingVertical: theme.spacing.md,
-      borderRadius: theme.radii.chip,
-      backgroundColor: theme.colors.primary,
-      minHeight: 44,
-      justifyContent: 'center',
-    },
     stateList: { gap: 2 },
     stateRow: {
       flexDirection: 'row',
