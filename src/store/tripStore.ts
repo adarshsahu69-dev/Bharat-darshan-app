@@ -1,5 +1,5 @@
 /**
- * Persistent trip store (Zustand + AsyncStorage).
+ * Persistent trip store (Zustand + AsyncStorage for guests, Supabase for logged-in users).
  *
  * Holds the editable trip: header details, budget categories, and per-day stops.
  * Every mutation is immutable so React re-renders and the persisted snapshot
@@ -19,6 +19,7 @@ import {
   TripDay,
   TripStop,
 } from '@/data/trips';
+import { supabase } from '@/lib/supabase';
 import { useSettingsStore } from '@/store/settingsStore';
 
 function clamp(value: number, min: number, max = Number.MAX_SAFE_INTEGER) {
@@ -167,6 +168,91 @@ function sanitizeTrip(raw: unknown): Trip | null {
   };
 }
 
+const STORAGE_KEY = 'bharat-darshan-trip-v1';
+
+let currentUserId: string | null = null;
+let currentTripRowId: string | null = null;
+
+// Persist only for guests; logged-in user data lives in Supabase.
+const guestOnlyStorage = createJSONStorage<{ trip: Trip | null }>(() => ({
+  getItem: async (name) => {
+    if (currentUserId) return null;
+    return AsyncStorage.getItem(name);
+  },
+  setItem: async (name, value) => {
+    if (currentUserId) return;
+    await AsyncStorage.setItem(name, value);
+  },
+  removeItem: async (name) => {
+    await AsyncStorage.removeItem(name);
+  },
+}));
+
+async function upsertTripRow(userId: string, trip: Trip) {
+  const payload = {
+    user_id: userId,
+    data: trip,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (currentTripRowId) {
+    const { error } = await supabase
+      .from('trips')
+      .update(payload)
+      .eq('id', currentTripRowId)
+      .eq('user_id', userId);
+    if (error) {
+      console.error('[Trips] Failed to update trip', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from('trips')
+    .insert(payload)
+    .select('id')
+    .single();
+  if (error) {
+    console.error('[Trips] Failed to insert trip', {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+    });
+    return;
+  }
+  if (data && typeof data.id === 'string') {
+    currentTripRowId = data.id;
+  }
+}
+
+async function deleteTripRows(userId: string) {
+  const { error } = await supabase.from('trips').delete().eq('user_id', userId);
+  if (error) {
+    console.error('[Trips] Failed to delete trips', {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+    });
+  }
+}
+
+function persistTripIfNeeded(trip: Trip | null) {
+  const userId = currentUserId;
+  if (!userId) return;
+  if (trip) void upsertTripRow(userId, trip);
+  else {
+    currentTripRowId = null;
+    void deleteTripRows(userId);
+  }
+}
+
 export type TripStore = {
   trip: Trip | null;
   createTrip: () => void;
@@ -187,7 +273,7 @@ export type TripStore = {
 
 export const useTripStore = create<TripStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       trip: null,
 
       createTrip: () =>
@@ -195,13 +281,15 @@ export const useTripStore = create<TripStore>()(
           if (state.trip) return state;
           const defaultTravelers = useSettingsStore.getState().defaultTravelers;
           const trip = createEmptyTrip();
-          return { trip: { ...trip, travelerCount: Math.max(1, defaultTravelers) } };
+          const next = { trip: { ...trip, travelerCount: Math.max(1, defaultTravelers) } };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       setCategoryAmount: (id, value) =>
         set((state) => {
           if (!state.trip) return state;
-          return {
+          const next = {
             trip: {
               ...state.trip,
               categories: state.trip.categories.map((category) => {
@@ -210,43 +298,55 @@ export const useTripStore = create<TripStore>()(
               }),
             },
           };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       setPrepaid: (value) =>
         set((state) => {
           if (!state.trip) return state;
-          return { trip: { ...state.trip, prepaid: toAmount(value) } };
+          const next = { trip: { ...state.trip, prepaid: toAmount(value) } };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       setTripTitle: (title) =>
         set((state) => {
           if (!state.trip) return state;
-          return { trip: { ...state.trip, title } };
+          const next = { trip: { ...state.trip, title } };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       setTripDestination: (destination) =>
         set((state) => {
           if (!state.trip) return state;
-          return { trip: { ...state.trip, destination } };
+          const next = { trip: { ...state.trip, destination } };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       setTripDates: (startDate, endDate) => {
         const safeEnd = endDate < startDate ? startDate : endDate;
         set((state) => {
           if (!state.trip) return state;
-          return { trip: { ...state.trip, startDate, endDate: safeEnd } };
+          const next = { trip: { ...state.trip, startDate, endDate: safeEnd } };
+          persistTripIfNeeded(next.trip);
+          return next;
         });
       },
 
       setTravelerCount: (count) =>
         set((state) => {
           if (!state.trip) return state;
-          return {
+          const next = {
             trip: {
               ...state.trip,
               travelerCount: Math.max(1, Math.round(toAmount(count) || 1)),
             },
           };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       addDay: (name) => {
@@ -261,7 +361,9 @@ export const useTripStore = create<TripStore>()(
             date: nextDayDate(state.trip.days),
             stops: [],
           };
-          return { trip: { ...state.trip, days: [...state.trip.days, day] } };
+          const next = { trip: { ...state.trip, days: [...state.trip.days, day] } };
+          persistTripIfNeeded(next.trip);
+          return next;
         });
         return dayId;
       },
@@ -276,7 +378,9 @@ export const useTripStore = create<TripStore>()(
           const days = state.trip.days.map((day) =>
             day.id === dayId ? { ...day, title } : day,
           );
-          return { trip: { ...state.trip, days } };
+          const next = { trip: { ...state.trip, days } };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       removeDay: (dayId) =>
@@ -284,7 +388,9 @@ export const useTripStore = create<TripStore>()(
           if (!state.trip) return state;
           if (state.trip.days.length <= 1) return state;
           const days = state.trip.days.filter((day) => day.id !== dayId);
-          return { trip: { ...state.trip, days } };
+          const next = { trip: { ...state.trip, days } };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       addStopToDay: (dayId, monumentId) => {
@@ -296,7 +402,9 @@ export const useTripStore = create<TripStore>()(
           const days = state.trip.days.map((day) =>
             day.id === dayId ? { ...day, stops: [...day.stops, stop] } : day,
           );
-          return { trip: { ...state.trip, days } };
+          const next = { trip: { ...state.trip, days } };
+          persistTripIfNeeded(next.trip);
+          return next;
         });
       },
 
@@ -310,7 +418,9 @@ export const useTripStore = create<TripStore>()(
               stops: day.stops.filter((item) => item.id !== stopId),
             };
           });
-          return { trip: { ...state.trip, days } };
+          const next = { trip: { ...state.trip, days } };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       moveStop: (dayId, stopId, direction) =>
@@ -327,16 +437,19 @@ export const useTripStore = create<TripStore>()(
             stops.splice(target, 0, moved);
             return { ...day, stops };
           });
-          return { trip: { ...state.trip, days } };
+          const next = { trip: { ...state.trip, days } };
+          persistTripIfNeeded(next.trip);
+          return next;
         }),
 
       resetTrip: () => {
         set({ trip: null });
+        persistTripIfNeeded(null);
       },
     }),
     {
-      name: 'bharat-darshan-trip-v1',
-      storage: createJSONStorage(() => AsyncStorage),
+      name: STORAGE_KEY,
+      storage: guestOnlyStorage,
       version: 3,
       migrate: (persisted, version) => {
         const state = (persisted as { trip?: unknown }) ?? {};
@@ -347,8 +460,59 @@ export const useTripStore = create<TripStore>()(
         return { trip: sanitizeTrip(state.trip) };
       },
       partialize: (state) => ({ trip: state.trip }),
+      merge: (persisted, current) => {
+        if (currentUserId) return current;
+        const p = persisted as { trip?: unknown } | undefined;
+        return { ...current, trip: sanitizeTrip(p?.trip) };
+      },
     },
   ),
 );
 
 export const selectTrip = (state: TripStore) => state.trip;
+
+// Called when a user signs in. Clears guest local trip and loads the user's trip.
+export async function syncTripStoreForUser(userId: string) {
+  currentUserId = userId;
+  currentTripRowId = null;
+  useTripStore.setState({ trip: null });
+  await AsyncStorage.removeItem(STORAGE_KEY);
+
+  const { data, error } = await supabase
+    .from('trips')
+    .select('id, data')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(1);
+
+  if (error) {
+    console.error('[Trips] Failed to load trip', {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+    });
+    return;
+  }
+
+  if (currentUserId !== userId) return;
+
+  const row = (data ?? [])[0] as { id?: string; data?: unknown } | undefined;
+  if (!row) {
+    useTripStore.setState({ trip: null });
+    currentTripRowId = null;
+    return;
+  }
+
+  currentTripRowId = typeof row.id === 'string' ? row.id : null;
+  const trip = sanitizeTrip(row.data);
+  useTripStore.setState({ trip });
+}
+
+// Called when the user signs out. Clears local trip so no account data leaks.
+export async function clearTripStoreOnLogout() {
+  currentUserId = null;
+  currentTripRowId = null;
+  useTripStore.setState({ trip: null });
+  await AsyncStorage.removeItem(STORAGE_KEY);
+}

@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,16 +13,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export default function ChangePasswordScreen() {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const router = useRouter();
+  const { user } = useAuth();
 
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [currentPasswordError, setCurrentPasswordError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [confirmError, setConfirmError] = useState('');
   const [formError, setFormError] = useState('');
@@ -31,14 +33,19 @@ export default function ChangePasswordScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const handleSave = async () => {
+    setCurrentPasswordError('');
     setPasswordError('');
     setConfirmError('');
     setFormError('');
     setSuccess('');
 
     let ok = true;
+    if (!currentPassword) {
+      setCurrentPasswordError('Current password is required.');
+      ok = false;
+    }
     if (!password) {
-      setPasswordError('Password is required.');
+      setPasswordError('New password is required.');
       ok = false;
     } else if (password.length < 8) {
       setPasswordError('Password must be at least 8 characters.');
@@ -53,7 +60,32 @@ export default function ChangePasswordScreen() {
     }
     if (!ok) return;
 
+    const email = user?.email;
+    if (!email) {
+      setFormError('Could not verify your account. Please sign in again.');
+      return;
+    }
+
     setSubmitting(true);
+
+    // Verify the current password before allowing a password change.
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email,
+      password: currentPassword,
+    });
+    if (verifyError) {
+      setSubmitting(false);
+      const lower = verifyError.message.toLowerCase();
+      if (lower.includes('invalid login credentials')) {
+        setCurrentPasswordError('Current password is incorrect.');
+      } else if (lower.includes('network') || lower.includes('fetch')) {
+        setFormError('No internet connection. Please check your network and try again.');
+      } else {
+        setFormError(verifyError.message || 'Could not verify current password.');
+      }
+      return;
+    }
+
     const { error } = await supabase.auth.updateUser({ password });
     setSubmitting(false);
 
@@ -68,6 +100,7 @@ export default function ChangePasswordScreen() {
     }
 
     setSuccess('Password updated successfully.');
+    setCurrentPassword('');
     setPassword('');
     setConfirm('');
   };
@@ -80,6 +113,21 @@ export default function ChangePasswordScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.field}>
+            <Text style={styles.label}>Current password</Text>
+            <TextInput
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+              placeholder="Enter your current password"
+              placeholderTextColor={`${theme.colors.onSurfaceVariant}80`}
+              secureTextEntry
+              textContentType="password"
+              accessibilityLabel="Current password"
+              style={styles.input}
+            />
+            {currentPasswordError ? <Text style={styles.errorText}>{currentPasswordError}</Text> : null}
+          </View>
+
           <View style={styles.field}>
             <Text style={styles.label}>New password</Text>
             <TextInput

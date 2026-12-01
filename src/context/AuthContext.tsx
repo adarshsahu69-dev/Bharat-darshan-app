@@ -7,8 +7,11 @@ import {
   useState,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
 
 import { supabase } from '@/lib/supabase';
+import { clearBookmarkStoreOnLogout, syncBookmarkStoreForUser } from '@/store/bookmarkStore';
+import { clearTripStoreOnLogout, syncTripStoreForUser } from '@/store/tripStore';
 
 // What the auth context gives to the rest of the app.
 type AuthContextValue = {
@@ -57,19 +60,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let lastSyncedUserId: string | null = null;
+
+    const syncForUser = async (userId: string) => {
+      if (lastSyncedUserId === userId) return;
+      lastSyncedUserId = userId;
+      await Promise.all([syncBookmarkStoreForUser(userId), syncTripStoreForUser(userId)]);
+    };
+
+    const clearForLogout = async () => {
+      if (lastSyncedUserId === null) return;
+      lastSyncedUserId = null;
+      await Promise.all([clearBookmarkStoreOnLogout(), clearTripStoreOnLogout()]);
+    };
+
     // Load the current session when the app starts.
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session ?? null);
-      setUser(data.session?.user ?? null);
+      const nextSession = data.session ?? null;
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
       setLoading(false);
+      if (nextSession?.user?.id) {
+        void syncForUser(nextSession.user.id);
+      } else {
+        // Guest mode: keep local guest data; only explicit sign-out clears it.
+        lastSyncedUserId = null;
+      }
     });
 
     // Listen for login, logout, and token refresh events.
     const { data: subscription } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => {
+      async (event, nextSession) => {
         setSession(nextSession ?? null);
         setUser(nextSession?.user ?? null);
         setLoading(false);
+        if (event === 'SIGNED_OUT' || !nextSession?.user?.id) {
+          await clearForLogout();
+          return;
+        }
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
+          await syncForUser(nextSession.user.id);
+        }
       },
     );
 
@@ -117,8 +148,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // Send a password reset email.
       resetPassword: async (email) => {
+        const redirectTo = Linking.createURL('reset-password');
         const { error } = await supabase.auth.resetPasswordForEmail(
           email.trim(),
+          { redirectTo },
         );
         if (error) return { error: friendlyAuthError(error.message) };
         return {};

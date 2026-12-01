@@ -10,16 +10,100 @@ import {
   PlayfairDisplay_700Bold,
 } from '@expo-google-fonts/playfair-display';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as Linking from 'expo-linking';
+import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { QueryClientProvider } from '@tanstack/react-query';
 
 import { AuthProvider } from '@/context/AuthContext';
+import { supabase } from '@/lib/supabase';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { statusBarStyle } from '@/theme/statusBar';
 import { queryClient } from '@/lib/queryClient';
+
+function parseAuthParams(url: string) {
+  const parsed = Linking.parse(url);
+  const queryParams = parsed.queryParams ?? {};
+
+  const code = typeof queryParams.code === 'string' ? queryParams.code : undefined;
+  const type = typeof queryParams.type === 'string' ? queryParams.type : undefined;
+
+  // Supabase can also put tokens in the URL fragment.
+  const fragment = url.split('#')[1] ?? '';
+  const fragmentParams = new URLSearchParams(fragment);
+  const accessToken = fragmentParams.get('access_token') ?? undefined;
+  const refreshToken = fragmentParams.get('refresh_token') ?? undefined;
+  const fragmentType = fragmentParams.get('type') ?? undefined;
+
+  return {
+    code,
+    type: type ?? fragmentType ?? undefined,
+    accessToken,
+    refreshToken,
+  };
+}
+
+async function handleAuthUrl(url: string): Promise<'recovery' | 'handled' | 'ignored'> {
+  const { code, type, accessToken, refreshToken } = parseAuthParams(url);
+
+  if (code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) {
+      console.error('[AuthLink] Failed to exchange code for session', error.message);
+      return 'ignored';
+    }
+    return type === 'recovery' ? 'recovery' : 'handled';
+  }
+
+  if (accessToken && refreshToken) {
+    const { error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+    if (error) {
+      console.error('[AuthLink] Failed to set session from URL', error.message);
+      return 'ignored';
+    }
+    return type === 'recovery' ? 'recovery' : 'handled';
+  }
+
+  return 'ignored';
+}
+
+function AuthLinkHandler() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const onUrl = async ({ url }: { url: string }) => {
+      const result = await handleAuthUrl(url);
+      if (result === 'recovery') {
+        router.replace('/reset-password');
+      }
+    };
+
+    const subscription = Linking.addEventListener('url', onUrl);
+
+    void Linking.getInitialURL().then((url) => {
+      if (url) void onUrl({ url });
+    });
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        router.replace('/reset-password');
+      }
+    });
+
+    return () => {
+      subscription.remove();
+      authSub.subscription.unsubscribe();
+    };
+  }, [router]);
+
+  return null;
+}
 
 function RootLayoutContent() {
   const theme = useTheme();
@@ -51,6 +135,7 @@ function RootLayoutContent() {
   return (
     <>
       <StatusBar style={statusBarStyle(theme)} />
+      <AuthLinkHandler />
       <Stack
         screenOptions={{
           headerShown: false,

@@ -53,9 +53,26 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { error: deleteError } = await adminClient.auth.admin.deleteUser(
-    userData.user.id,
-  );
+  const userId = userData.user.id;
+
+  // Remove the user's avatar files from storage before deleting the account.
+  const { data: avatarFiles, error: avatarListError } = await adminClient.storage
+    .from('avatars')
+    .list(userId, { limit: 100 });
+
+  if (avatarListError) {
+    console.error('[delete-user] Failed to list avatar files', avatarListError.message);
+  } else if (avatarFiles && avatarFiles.length > 0) {
+    const paths = avatarFiles.map((file) => `${userId}/${file.name}`);
+    const { error: avatarRemoveError } = await adminClient.storage
+      .from('avatars')
+      .remove(paths);
+    if (avatarRemoveError) {
+      console.error('[delete-user] Failed to remove avatar files', avatarRemoveError.message);
+    }
+  }
+
+  const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
 
   if (deleteError) {
     return new Response(JSON.stringify({ error: deleteError.message }), {
