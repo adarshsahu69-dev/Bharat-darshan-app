@@ -19,8 +19,8 @@ android/
 ios/
 
 # env
-.env
-.env.local
+.env*
+!.env.example
 
 # logs
 npm-debug.*

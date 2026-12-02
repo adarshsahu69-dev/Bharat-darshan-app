@@ -24,8 +24,7 @@ import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { statusBarStyle } from '@/theme/statusBar';
 import { queryClient } from '@/lib/queryClient';
 
-function parseAuthParams(url: string) {
-  const parsed = Linking.parse(url);
+function parseAuthParams(url: string, parsed: ReturnType<typeof Linking.parse>) {
   const queryParams = parsed.queryParams ?? {};
 
   const code = typeof queryParams.code === 'string' ? queryParams.code : undefined;
@@ -46,28 +45,36 @@ function parseAuthParams(url: string) {
   };
 }
 
+function isResetPasswordRoute(parsed: ReturnType<typeof Linking.parse>): boolean {
+  const path = (parsed.path ?? '').replace(/^\/+|\/+$/g, '');
+  return path === 'reset-password';
+}
+
 async function handleAuthUrl(url: string): Promise<'recovery' | 'handled' | 'ignored'> {
-  const { code, type, accessToken, refreshToken } = parseAuthParams(url);
+  const parsed = Linking.parse(url);
+  if (!isResetPasswordRoute(parsed)) {
+    return 'ignored';
+  }
+
+  const { code, type, accessToken, refreshToken } = parseAuthParams(url, parsed);
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
-      console.error('[AuthLink] Failed to exchange code for session', error.message);
       return 'ignored';
     }
     return type === 'recovery' ? 'recovery' : 'handled';
   }
 
-  if (accessToken && refreshToken) {
+  if (accessToken && refreshToken && type === 'recovery') {
     const { error } = await supabase.auth.setSession({
       access_token: accessToken,
       refresh_token: refreshToken,
     });
     if (error) {
-      console.error('[AuthLink] Failed to set session from URL', error.message);
       return 'ignored';
     }
-    return type === 'recovery' ? 'recovery' : 'handled';
+    return 'recovery';
   }
 
   return 'ignored';

@@ -8,12 +8,14 @@ export type ProfileStats = {
 };
 
 function logSupabaseError(label: string, error: { message: string; code?: string; details?: string; hint?: string }) {
-  console.error(`[ProfileStats] ${label}`, {
-    message: error.message,
-    code: error.code,
-    details: error.details,
-    hint: error.hint,
-  });
+  if (__DEV__) {
+    console.error(`[ProfileStats] ${label}`, {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+    });
+  }
 }
 
 // Load profile stats for the currently signed-in user.

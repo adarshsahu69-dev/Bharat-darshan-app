@@ -3,9 +3,10 @@
 // URL polyfill that is not present in the RN runtime).
 import 'react-native-url-polyfill/auto';
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
+
+import { secureStorageAdapter } from '@/lib/secureStorage';
 
 /**
  * Supabase client.
@@ -27,7 +28,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: AsyncStorage,
+    storage: secureStorageAdapter,
     persistSession: true,
     detectSessionInUrl: false,
   },

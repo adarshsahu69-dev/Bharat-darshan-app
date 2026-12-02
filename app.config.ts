@@ -13,6 +13,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
       supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
     },
-    plugins: ['expo-image'],
+    plugins: ['expo-image', 'expo-secure-store', 'expo-router', 'expo-web-browser'],
   };
 };

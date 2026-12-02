@@ -38,12 +38,14 @@ async function fetchSavedIdsFromSupabase(userId: string): Promise<string[]> {
     .eq('user_id', userId);
 
   if (error) {
-    console.error('[Bookmarks] Failed to load saved places', {
-      message: error.message,
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-    });
+    if (__DEV__) {
+      console.error('[Bookmarks] Failed to load saved places', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
     throw error;
   }
 
@@ -58,12 +60,14 @@ async function upsertSavedId(userId: string, monumentId: string) {
     { onConflict: 'user_id,monument_id' },
   );
   if (error) {
-    console.error('[Bookmarks] Failed to save place', {
-      message: error.message,
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-    });
+    if (__DEV__) {
+      console.error('[Bookmarks] Failed to save place', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
   }
 }
 
@@ -74,24 +78,28 @@ async function deleteSavedId(userId: string, monumentId: string) {
     .eq('user_id', userId)
     .eq('monument_id', monumentId);
   if (error) {
-    console.error('[Bookmarks] Failed to remove saved place', {
-      message: error.message,
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-    });
+    if (__DEV__) {
+      console.error('[Bookmarks] Failed to remove saved place', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
   }
 }
 
 async function clearSavedIds(userId: string) {
   const { error } = await supabase.from('saved_places').delete().eq('user_id', userId);
   if (error) {
-    console.error('[Bookmarks] Failed to clear saved places', {
-      message: error.message,
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-    });
+    if (__DEV__) {
+      console.error('[Bookmarks] Failed to clear saved places', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
   }
 }
 

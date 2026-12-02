@@ -45,6 +45,7 @@ export default function EditProfileScreen() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoMimeType, setPhotoMimeType] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
 
   // Current avatar from Supabase Storage.
@@ -74,25 +75,37 @@ export default function EditProfileScreen() {
         quality: 0.8,
       });
       if (result.canceled || !result.assets[0]) return;
-      setPhotoUri(result.assets[0].uri);
+      const asset = result.assets[0];
+      const mimeType = asset.mimeType?.toLowerCase();
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+      if (!mimeType || !allowedTypes.includes(mimeType)) {
+        setFormError('Please choose a JPEG, PNG, or WebP image.');
+        return;
+      }
+      if (typeof asset.fileSize === 'number' && asset.fileSize > 2 * 1024 * 1024) {
+        setFormError('Image must be 2 MB or smaller.');
+        return;
+      }
+      setPhotoUri(asset.uri);
+      setPhotoMimeType(mimeType);
       setFormError('');
     } catch {
       setFormError('Could not open photo library. Please try again.');
     }
   };
 
-  const uploadAvatar = async (userId: string, uri: string) => {
+  const uploadAvatar = async (userId: string, uri: string, mimeType: string) => {
     // Read the selected image as binary data for Supabase Storage upload.
     const response = await fetch(uri);
     const arrayBuffer = await response.arrayBuffer();
-    const ext = uri.split('.').pop()?.toLowerCase().split('?')[0] ?? 'jpg';
-    const contentType =
-      ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    if (arrayBuffer.byteLength > 2 * 1024 * 1024) {
+      throw new Error('Image must be 2 MB or smaller.');
+    }
 
     const { error } = await supabase.storage
       .from('avatars')
       .upload(`${userId}/avatar.jpg`, arrayBuffer, {
-        contentType,
+        contentType: mimeType,
         upsert: true,
       });
 
@@ -113,8 +126,8 @@ export default function EditProfileScreen() {
     setSaving(true);
     try {
       // Upload new photo if the user picked one.
-      if (photoUri) {
-        await uploadAvatar(user.id, photoUri);
+      if (photoUri && photoMimeType) {
+        await uploadAvatar(user.id, photoUri, photoMimeType);
       }
 
       // Update name (and avatar cache-busting timestamp) in user metadata.

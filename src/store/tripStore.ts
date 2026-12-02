@@ -202,12 +202,14 @@ async function upsertTripRow(userId: string, trip: Trip) {
       .eq('id', currentTripRowId)
       .eq('user_id', userId);
     if (error) {
-      console.error('[Trips] Failed to update trip', {
-        message: error.message,
-        code: error.code,
-        details: error.details,
-        hint: error.hint,
-      });
+      if (__DEV__) {
+        console.error('[Trips] Failed to update trip', {
+          message: error.message,
+          code: error.code,
+          details: error.details,
+          hint: error.hint,
+        });
+      }
     }
     return;
   }
@@ -218,12 +220,14 @@ async function upsertTripRow(userId: string, trip: Trip) {
     .select('id')
     .single();
   if (error) {
-    console.error('[Trips] Failed to insert trip', {
-      message: error.message,
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-    });
+    if (__DEV__) {
+      console.error('[Trips] Failed to insert trip', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
     return;
   }
   if (data && typeof data.id === 'string') {
@@ -234,12 +238,14 @@ async function upsertTripRow(userId: string, trip: Trip) {
 async function deleteTripRows(userId: string) {
   const { error } = await supabase.from('trips').delete().eq('user_id', userId);
   if (error) {
-    console.error('[Trips] Failed to delete trips', {
-      message: error.message,
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-    });
+    if (__DEV__) {
+      console.error('[Trips] Failed to delete trips', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
   }
 }
 
@@ -486,12 +492,14 @@ export async function syncTripStoreForUser(userId: string) {
     .limit(1);
 
   if (error) {
-    console.error('[Trips] Failed to load trip', {
-      message: error.message,
-      code: error.code,
-      details: error.details,
-      hint: error.hint,
-    });
+    if (__DEV__) {
+      console.error('[Trips] Failed to load trip', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
     return;
   }
 

@@ -77,7 +77,9 @@ export function SafeImage({
           accessibilityLabel={accessibilityLabel}
           onError={(event) => {
             // Log the failing URL so broken image URLs are visible during dev.
-            console.warn('[SafeImage] failed to load image', uri, event?.error);
+            if (__DEV__) {
+              console.warn('[SafeImage] failed to load image', uri, event?.error);
+            }
             setFailed(true);
           }}
         />
