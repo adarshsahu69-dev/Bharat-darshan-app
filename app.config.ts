@@ -5,6 +5,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...base,
+    android: {
+      ...base.android,
+      package: 'com.adarsh69.bharatdarshan',
+    },
     extra: {
       ...base.extra,
       // Supabase credentials. Read from EXPO_PUBLIC_SUPABASE_URL and
