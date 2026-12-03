@@ -6,7 +6,19 @@ import * as aesjs from 'aes-js';
 const KEY_STORE_KEY = 'supabase-session-encryption-key';
 const STORAGE_PREFIX = 'secure:';
 
-async function getEncryptionKey(): Promise<Uint8Array> {
+let encryptionKeyPromise: Promise<Uint8Array> | null = null;
+
+function getEncryptionKey(): Promise<Uint8Array> {
+  if (!encryptionKeyPromise) {
+    encryptionKeyPromise = loadOrCreateEncryptionKey().catch((error) => {
+      encryptionKeyPromise = null;
+      throw error;
+    });
+  }
+  return encryptionKeyPromise;
+}
+
+async function loadOrCreateEncryptionKey(): Promise<Uint8Array> {
   const existing = await SecureStore.getItemAsync(KEY_STORE_KEY);
   if (existing) {
     return aesjs.utils.hex.toBytes(existing);

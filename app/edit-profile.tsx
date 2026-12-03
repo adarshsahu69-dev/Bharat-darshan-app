@@ -1,6 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { decode } from 'base64-arraybuffer';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -45,6 +46,7 @@ export default function EditProfileScreen() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [photoMimeType, setPhotoMimeType] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
 
@@ -73,20 +75,36 @@ export default function EditProfileScreen() {
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.8,
+        base64: true,
       });
       if (result.canceled || !result.assets[0]) return;
       const asset = result.assets[0];
-      const mimeType = asset.mimeType?.toLowerCase();
+      const uriExt = asset.uri.split('.').pop()?.toLowerCase().split('?')[0];
+      const extMime =
+        uriExt === 'png'
+          ? 'image/png'
+          : uriExt === 'webp'
+            ? 'image/webp'
+            : uriExt === 'jpg' || uriExt === 'jpeg'
+              ? 'image/jpeg'
+              : undefined;
+      const mimeType = asset.mimeType?.toLowerCase() ?? extMime;
       const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
       if (!mimeType || !allowedTypes.includes(mimeType)) {
         setFormError('Please choose a JPEG, PNG, or WebP image.');
         return;
       }
-      if (typeof asset.fileSize === 'number' && asset.fileSize > 2 * 1024 * 1024) {
+      const base64 = asset.base64;
+      if (!base64) {
+        setFormError('Could not read the photo. Please pick it again.');
+        return;
+      }
+      if (base64.length * 0.75 > 2 * 1024 * 1024) {
         setFormError('Image must be 2 MB or smaller.');
         return;
       }
       setPhotoUri(asset.uri);
+      setPhotoBase64(base64);
       setPhotoMimeType(mimeType);
       setFormError('');
     } catch {
@@ -94,12 +112,10 @@ export default function EditProfileScreen() {
     }
   };
 
-  const uploadAvatar = async (userId: string, uri: string, mimeType: string) => {
-    // Read the selected image as binary data for Supabase Storage upload.
-    const response = await fetch(uri);
-    const arrayBuffer = await response.arrayBuffer();
-    if (arrayBuffer.byteLength > 2 * 1024 * 1024) {
-      throw new Error('Image must be 2 MB or smaller.');
+  const uploadAvatar = async (userId: string, base64: string, mimeType: string) => {
+    const arrayBuffer = decode(base64);
+    if (arrayBuffer.byteLength === 0) {
+      throw new Error('Could not read the photo. Please pick it again.');
     }
 
     const { error } = await supabase.storage
@@ -126,8 +142,8 @@ export default function EditProfileScreen() {
     setSaving(true);
     try {
       // Upload new photo if the user picked one.
-      if (photoUri && photoMimeType) {
-        await uploadAvatar(user.id, photoUri, photoMimeType);
+      if (photoBase64 && photoMimeType) {
+        await uploadAvatar(user.id, photoBase64, photoMimeType);
       }
 
       // Update name (and avatar cache-busting timestamp) in user metadata.
@@ -142,12 +158,7 @@ export default function EditProfileScreen() {
       router.back();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not save profile.';
-      const lower = message.toLowerCase();
-      if (lower.includes('network') || lower.includes('fetch')) {
-        setFormError('No internet connection. Please check your network and try again.');
-      } else {
-        setFormError(message);
-      }
+      setFormError(message);
     } finally {
       setSaving(false);
     }
