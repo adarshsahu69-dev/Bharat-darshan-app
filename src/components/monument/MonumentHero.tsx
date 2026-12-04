@@ -1,10 +1,10 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SafeImage } from '@/components/SafeImage';
-import { Monument, MonumentDetail } from '@/data/monuments';
+import { PhotoCarousel } from '@/components/PhotoCarousel';
+import { Monument, MonumentDetail, getMonumentPhotos } from '@/data/monuments';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type Props = {
@@ -28,14 +28,34 @@ export function MonumentHero({
 }: Props) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const [photoIndex, setPhotoIndex] = useState(0);
+
+  const photos = useMemo(() => {
+    const base = getMonumentPhotos(monument);
+    // When only a single photo is known, include real detail images (if any)
+    // so the carousel reflects all real photos already loaded by the app.
+    const extras =
+      base.length <= 1
+        ? [detail?.heroImage, detail?.galleryImage].filter(
+            (u): u is string => typeof u === 'string' && u.trim().length > 0,
+          )
+        : [];
+    return Array.from(new Set([...base, ...extras]));
+  }, [monument, detail?.heroImage, detail?.galleryImage]);
+
+  const photoLabel = `${photoIndex + 1} / ${photos.length} ${
+    photos.length === 1 ? 'Photo' : 'Photos'
+  }`;
 
   return (
     <View style={styles.heroWrap}>
-      <SafeImage
-        uri={monument.image}
-        containerStyle={styles.hero}
-        contentFit="cover"
+      <PhotoCarousel
+        photos={photos}
         accessibilityLabel={monument.name}
+        height={320}
+        containerStyle={styles.hero}
+        dotsBottom={56}
+        onIndexChange={setPhotoIndex}
       />
       <LinearGradient
         colors={[
@@ -106,16 +126,6 @@ export function MonumentHero({
 
       <View style={styles.galleryRow}>
         <View style={styles.galleryLeft}>
-          {detail?.galleryImage ? (
-            <SafeImage
-              uri={detail.galleryImage}
-              width={56}
-              height={56}
-              containerStyle={styles.galleryThumb}
-              contentFit="cover"
-              accessibilityLabel={`${monument.name} gallery`}
-            />
-          ) : null}
           <View style={styles.photoCounter}>
             <MaterialIcons
               name="photo-library"
@@ -128,7 +138,7 @@ export function MonumentHero({
                 { color: theme.colors.onImage },
               ]}
             >
-              {detail?.photoCount ?? '1 / 1 Photo'}
+              {photoLabel}
             </Text>
           </View>
         </View>

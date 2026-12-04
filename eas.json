@@ -6,11 +6,9 @@
       "distribution": "internal",
       "android": { "buildType": "apk" },
       "env": {
-       "env": {
-  "EXPO_PUBLIC_SUPABASE_URL": "https://urjxzexirbcxcvsqntrv.supabase.co",
-  "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_lbNp2cMlkdsbIKneBV5gtA_2vZfRwG1"
-}
- 
+        "EXPO_PUBLIC_SUPABASE_URL": "https://urjxzexirbcxcvsqntrv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_lbNp2cMlkdsbIKneBV5gtA_2vZfRwG1"
+      }
     }
   }
 }

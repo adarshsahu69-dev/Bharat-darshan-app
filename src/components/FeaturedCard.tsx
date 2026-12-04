@@ -4,9 +4,9 @@ import { usePathname, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SafeImage } from '@/components/SafeImage';
+import { PhotoCarousel } from '@/components/PhotoCarousel';
 import { useAuth } from '@/context/AuthContext';
-import { Monument } from '@/data/monuments';
+import { Monument, getMonumentPhotos } from '@/data/monuments';
 import { selectIsSaved, useBookmarkStore } from '@/store/bookmarkStore';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -18,18 +18,16 @@ type Props = {
 export function FeaturedCard({ monument, onPress }: Props) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const photos = getMonumentPhotos(monument);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${monument.name}, ${monument.state}`}
-      onPress={onPress}
-      style={styles.card}
-    >
-      <SafeImage
-        uri={monument.image}
-        style={StyleSheet.absoluteFill}
+    <View style={styles.card}>
+      <PhotoCarousel
+        photos={photos}
         accessibilityLabel={monument.name}
+        height={320}
+        containerStyle={StyleSheet.absoluteFill}
+        dotsBottom={148}
       />
       <LinearGradient
         colors={[
@@ -62,7 +60,12 @@ export function FeaturedCard({ monument, onPress }: Props) {
         <BookmarkButton monumentId={monument.id} />
       </View>
 
-      <View style={styles.bottomContent}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${monument.name}`}
+        onPress={onPress}
+        style={styles.bottomContent}
+      >
         <View style={styles.metaRow}>
           <View style={styles.stateChip}>
             <Text
@@ -167,8 +170,8 @@ export function FeaturedCard({ monument, onPress }: Props) {
             />
           </Pressable>
         </View>
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 

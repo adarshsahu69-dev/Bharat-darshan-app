@@ -49,7 +49,10 @@ export type Monument = {
   category: MonumentCategory;
   /** All category ids this monument belongs to (non-exclusive). */
   categories: CategoryId[];
+  /** Primary image URL (first photo). */
   image: string;
+  /** Full photo list when provided by the backend; falls back to [image]. */
+  photos?: string[];
   rating: number;
   reviewCount?: string;
   isUnesco?: boolean;
@@ -66,6 +69,17 @@ export type Monument = {
   lat: number;
   lng: number;
 };
+
+/** Returns the full photo list for a monument (real data only, no placeholders). */
+export function getMonumentPhotos(monument: Monument): string[] {
+  const list = (monument.photos ?? []).filter(
+    (u): u is string => typeof u === 'string' && u.trim().length > 0,
+  );
+  if (list.length > 0) {
+    return Array.from(new Set(list));
+  }
+  return monument.image.trim().length > 0 ? [monument.image] : [];
+}
 
 export type ExploreFilterIcon = 'category' | 'star' | 'ac-unit';
 

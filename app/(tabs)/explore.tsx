@@ -3,7 +3,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,6 +30,7 @@ export default function ExploreScreen() {
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<CategoryId | null>(null);
   const [activeState, setActiveState] = useState<string | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
     const stateParam = Array.isArray(params.state) ? params.state[0] : params.state;
@@ -38,8 +41,14 @@ export default function ExploreScreen() {
 
   // React Query owns loading, caching and retry. We render loading/error/empty
   // states from its result so no manual fetch logic is needed here.
-  const { data: monuments, isPending, isError, error, refetch } =
-    useMonuments();
+  const {
+    data: monuments,
+    isPending,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+  } = useMonuments();
 
   const states = useMemo(
     () => Array.from(new Set((monuments ?? []).map((m) => m.state))).sort(),
@@ -153,13 +162,9 @@ export default function ExploreScreen() {
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Toggle state filter"
-              accessibilityState={{ selected: activeState !== null }}
-              onPress={() =>
-                setActiveState((current) =>
-                  current === null ? (states[0] ?? null) : null,
-                )
-              }
+              accessibilityLabel="Open filters"
+              accessibilityState={{ selected: filterOpen || activeState !== null }}
+              onPress={() => setFilterOpen((open) => !open)}
               style={({ pressed }) => [
                 styles.filterButton,
                 activeState !== null && styles.filterButtonActive,
@@ -171,6 +176,7 @@ export default function ExploreScreen() {
                 size={20}
                 color={theme.colors.onPrimary}
               />
+              {activeState !== null ? <View style={styles.filterDot} /> : null}
             </Pressable>
           </View>
 
@@ -199,48 +205,7 @@ export default function ExploreScreen() {
             ))}
           </ScrollView>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{
-              gap: theme.spacing.sm,
-              paddingTop: theme.spacing.xs,
-              paddingRight: theme.spacing.page,
-            }}
-          >
-            {states.map((state) => (
-              <Pressable
-                key={state}
-                accessibilityRole="button"
-                accessibilityState={{ selected: activeState === state }}
-                accessibilityLabel={`Filter by ${state}`}
-                onPress={() =>
-                  setActiveState((current) =>
-                    current === state ? null : state,
-                  )
-                }
-                style={({ pressed }) => [
-                  styles.stateChip,
-                  activeState === state && styles.stateChipActive,
-                  pressed && { opacity: 0.85 },
-                ]}
-              >
-                <Text
-                  style={[
-                    theme.typography.labelSm,
-                    {
-                      color:
-                        activeState === state
-                          ? theme.colors.onSecondary
-                          : theme.colors.onSurface,
-                    },
-                  ]}
-                >
-                  {state}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+
         </View>
       </SafeAreaView>
 
@@ -251,6 +216,16 @@ export default function ExploreScreen() {
           paddingBottom: theme.spacing.section,
           gap: theme.spacing.lg,
         }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => {
+              void refetch();
+            }}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+          />
+        }
       >
         <View style={styles.resultsHeader}>
           <Text
@@ -324,6 +299,115 @@ export default function ExploreScreen() {
           ))
         )}
       </ScrollView>
+
+      <Modal
+        visible={filterOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setFilterOpen(false)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          accessibilityRole="button"
+          accessibilityLabel="Close filters"
+          onPress={() => setFilterOpen(false)}
+        >
+          <Pressable style={styles.filterSheet} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeader}>
+              <Text
+                style={[
+                  theme.typography.headlineSm,
+                  { color: theme.colors.secondary, flex: 1 },
+                ]}
+              >
+                Filters
+              </Text>
+              {activeState !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear filters"
+                  onPress={() => setActiveState(null)}
+                  hitSlop={8}
+                >
+                  <Text
+                    style={[
+                      theme.typography.labelMdStrong,
+                      { color: theme.colors.primary },
+                    ]}
+                  >
+                    Clear
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            <Text
+              style={[
+                theme.typography.labelMdStrong,
+                { color: theme.colors.onSurface, marginBottom: theme.spacing.sm },
+              ]}
+            >
+              State
+            </Text>
+            <View style={styles.stateOptions}>
+              {states.map((state) => {
+                const selected = activeState === state;
+                return (
+                  <Pressable
+                    key={state}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`Filter by ${state}`}
+                    onPress={() =>
+                      setActiveState((current) =>
+                        current === state ? null : state,
+                      )
+                    }
+                    style={({ pressed }) => [
+                      styles.stateChip,
+                      selected && styles.stateChipActive,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        theme.typography.labelSm,
+                        {
+                          color: selected
+                            ? theme.colors.onSecondary
+                            : theme.colors.onSurface,
+                        },
+                      ]}
+                    >
+                      {state}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Apply filters"
+              onPress={() => setFilterOpen(false)}
+              style={({ pressed }) => [
+                styles.applyButton,
+                pressed && { opacity: 0.92 },
+              ]}
+            >
+              <Text
+                style={[
+                  theme.typography.labelMdStrong,
+                  { color: theme.colors.onPrimary },
+                ]}
+              >
+                Apply
+              </Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -360,6 +444,59 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
     },
     filterButtonActive: {
       backgroundColor: theme.colors.secondary,
+    },
+    filterDot: {
+      position: 'absolute',
+      top: 8,
+      right: 8,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: theme.colors.goldSoft,
+      borderWidth: 1.5,
+      borderColor: theme.colors.surface,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: theme.colors.overlay,
+      justifyContent: 'flex-end',
+    },
+    filterSheet: {
+      backgroundColor: theme.colors.surface,
+      borderTopLeftRadius: theme.radii.xl,
+      borderTopRightRadius: theme.radii.xl,
+      paddingHorizontal: theme.spacing.page,
+      paddingTop: theme.spacing.sm,
+      paddingBottom: theme.spacing.xl,
+    },
+    sheetHandle: {
+      alignSelf: 'center',
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: theme.colors.outlineVariant,
+      marginBottom: theme.spacing.md,
+    },
+    sheetHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: theme.spacing.lg,
+      gap: theme.spacing.md,
+    },
+    stateOptions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: theme.spacing.sm,
+    },
+    applyButton: {
+      marginTop: theme.spacing.xl,
+      minHeight: 48,
+      borderRadius: theme.radii.chip,
+      backgroundColor: theme.colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: theme.spacing.md,
+      ...theme.shadows.warmSoft,
     },
     stateChip: {
       paddingHorizontal: theme.spacing.md,

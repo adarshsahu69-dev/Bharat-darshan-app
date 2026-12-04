@@ -30,6 +30,19 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "supabaseUrl": "",
+      "supabaseAnonKey": "",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "9c969a8d-73b4-4790-8eed-2395310b6911"
+      }
+    },
+    "owner": "adharsh69"
   }
 }

@@ -4,9 +4,9 @@ import { usePathname, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SafeImage } from '@/components/SafeImage';
+import { PhotoCarousel } from '@/components/PhotoCarousel';
 import { useAuth } from '@/context/AuthContext';
-import { Monument } from '@/data/monuments';
+import { Monument, getMonumentPhotos } from '@/data/monuments';
 import { selectIsSaved, useBookmarkStore } from '@/store/bookmarkStore';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -26,6 +26,7 @@ export function ExploreCard({
 }: Props) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const photos = getMonumentPhotos(monument);
 
   const openDirections = () => {
     Linking.openURL(
@@ -36,17 +37,14 @@ export function ExploreCard({
   };
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${monument.name}, ${monument.locationLabel ?? monument.city}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && { opacity: 0.96 }]}
-    >
+    <View style={styles.card}>
       <View style={styles.imageWrap}>
-        <SafeImage
-          uri={monument.image}
-          style={StyleSheet.absoluteFill}
+        <PhotoCarousel
+          photos={photos}
           accessibilityLabel={monument.name}
+          height={192}
+          containerStyle={StyleSheet.absoluteFill}
+          dotsBottom={52}
         />
         <LinearGradient
           colors={[
@@ -119,7 +117,12 @@ export function ExploreCard({
         </View>
       </View>
 
-      <View style={styles.body}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${monument.name}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.body, pressed && { opacity: 0.96 }]}
+      >
         {monument.description ? (
           <Text
             style={[
@@ -246,8 +249,8 @@ export function ExploreCard({
             </Pressable>
           </View>
         ) : null}
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 

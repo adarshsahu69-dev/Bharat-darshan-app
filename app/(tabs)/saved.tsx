@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -43,8 +44,14 @@ export default function SavedScreen() {
   const { user } = useAuth();
 
   const savedIds = useBookmarkStore((state) => state.savedIds);
-  const { data: monuments, isPending, isError, error, refetch } =
-    useMonuments();
+  const {
+    data: monuments,
+    isPending,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+  } = useMonuments();
 
   const [activeCategory, setActiveCategory] = useState<SavedCategory>('all');
   const [tripTarget, setTripTarget] = useState<{
@@ -248,6 +255,16 @@ export default function SavedScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                void refetch();
+              }}
+              tintColor={theme.colors.primary}
+              colors={[theme.colors.primary]}
+            />
+          }
         >
           {filteredMonuments.length === 0 ? (
             <View style={styles.filteredEmpty}>

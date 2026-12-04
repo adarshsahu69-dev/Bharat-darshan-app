@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -35,8 +36,14 @@ export default function HomeScreen() {
 
   // React Query owns loading, caching and retry. We render loading/error/empty
   // states from its result so no manual fetch logic is needed here.
-  const { data: monuments, isPending, isError, error, refetch } =
-    useMonuments();
+  const {
+    data: monuments,
+    isPending,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+  } = useMonuments();
 
   const featured = monuments?.[0];
   const popular = useMemo(() => {
@@ -114,6 +121,16 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: theme.spacing.section }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => {
+              void refetch();
+            }}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+          />
+        }
       >
         <View
           style={{
@@ -352,12 +369,14 @@ function HomeHeader({
 function NotificationButton() {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const router = useRouter();
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Notifications"
       hitSlop={8}
+      onPress={() => router.push('/(tabs)/notifications')}
       style={({ pressed }) => [
         styles.notificationButton,
         pressed && { opacity: 0.85 },
@@ -368,7 +387,6 @@ function NotificationButton() {
         size={20}
         color={theme.colors.onSurface}
       />
-      <View style={styles.notificationDot} />
     </Pressable>
   );
 }
@@ -447,17 +465,6 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: theme.colors.surfaceContainer,
-    },
-    notificationDot: {
-      position: 'absolute',
-      top: 8,
-      right: 8,
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: theme.colors.primary,
-      borderWidth: 2,
-      borderColor: theme.colors.surface,
     },
     seeAll: {
       flexDirection: 'row',

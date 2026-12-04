@@ -20,6 +20,10 @@ export type MonumentRow = {
   lat: number | null;
   lng: number | null;
   image_url: string | null;
+  /** Optional multi-photo columns (real data when present). */
+  photos?: string[] | null;
+  images?: string[] | null;
+  image_urls?: string[] | null;
   ticket_inr: number | null;
   timings: string | null;
   rating: number | null;
@@ -37,11 +41,32 @@ export const monumentKeys = {
   detail: (id: string) => [...monumentKeys.all, 'detail', id] as const,
 };
 
+function toPhotoArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter(
+    (v): v is string => typeof v === 'string' && v.trim().length > 0,
+  );
+}
+
 /**
  * ONE mapper. Converts a Supabase row into the app's `Monument` type. Column
  * names live only here; everything else reads the Monument shape.
  */
 export function toMonument(row: MonumentRow) {
+  const image = row.image_url ?? '';
+  // Read the full photos array when the backend provides it; fall back to the
+  // single image_url so existing single-photo records keep working.
+  const photos = [
+    ...toPhotoArray(row.photos),
+    ...toPhotoArray(row.images),
+    ...toPhotoArray(row.image_urls),
+  ];
+  const uniquePhotos = Array.from(
+    new Set((photos.length > 0 ? photos : image ? [image] : []).filter(Boolean)),
+  );
+
   return {
     id: row.id,
     name: row.name,
@@ -56,7 +81,8 @@ export function toMonument(row: MonumentRow) {
       | 'museums'
       | 'nature'
     )[],
-    image: row.image_url ?? '',
+    image: uniquePhotos[0] ?? image,
+    photos: uniquePhotos,
     rating: row.rating ?? 0,
     reviewCount: row.review_count ?? undefined,
     isUnesco: row.is_unesco ?? false,

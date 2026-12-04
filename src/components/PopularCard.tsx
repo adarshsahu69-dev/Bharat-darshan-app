@@ -2,8 +2,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SafeImage } from '@/components/SafeImage';
-import { Monument } from '@/data/monuments';
+import { PhotoCarousel } from '@/components/PhotoCarousel';
+import { Monument, getMonumentPhotos } from '@/data/monuments';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type Props = {
@@ -16,23 +16,17 @@ type Props = {
 export function PopularCard({ monument, onPress, fullWidth }: Props) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const photos = getMonumentPhotos(monument);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${monument.name}, ${monument.city}`}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        fullWidth && styles.cardFull,
-        pressed && { opacity: 0.92 },
-      ]}
-    >
+    <View style={[styles.card, fullWidth && styles.cardFull]}>
       <View style={styles.imageWrap}>
-        <SafeImage
-          uri={monument.image}
-          style={StyleSheet.absoluteFill}
+        <PhotoCarousel
+          photos={photos}
           accessibilityLabel={monument.name}
+          height={144}
+          containerStyle={StyleSheet.absoluteFill}
+          dotsBottom={30}
         />
 
         <View style={styles.ratingBadge}>
@@ -63,7 +57,12 @@ export function PopularCard({ monument, onPress, fullWidth }: Props) {
         </View>
       </View>
 
-      <View style={styles.body}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${monument.name}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.body, pressed && { opacity: 0.92 }]}
+      >
         <View>
           <Text
             style={[
@@ -108,8 +107,8 @@ export function PopularCard({ monument, onPress, fullWidth }: Props) {
             {monument.ticketLabel}
           </Text>
         </View>
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 

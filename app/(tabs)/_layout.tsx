@@ -28,6 +28,12 @@ const TABS: { name: string; title: string; icon: IconName; activeIcon: IconName 
       icon: 'calendar-outline',
       activeIcon: 'calendar',
     },
+    {
+      name: 'notifications',
+      title: 'Notifications',
+      icon: 'notifications-outline',
+      activeIcon: 'notifications',
+    },
   ];
 
 export default function TabsLayout() {
