@@ -5,15 +5,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...base,
+    icon: './assets/icon.png',
     android: {
       ...base.android,
       package: 'com.adarsh69.bharatdarshan',
+      adaptiveIcon: {
+        foregroundImage: './assets/adaptive-icon.png',
+        backgroundColor: '#FEF1DB',
+      },
     },
     extra: {
       ...base.extra,
-      // Supabase credentials. Read from EXPO_PUBLIC_SUPABASE_URL and
-      // EXPO_PUBLIC_SUPABASE_ANON_KEY in .env (see README.md). Only the ANON key
-      // is shipped — the service_role key must never be bundled.
       supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
       supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
     },
