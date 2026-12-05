@@ -22,6 +22,7 @@ import { SectionHeader } from '@/components/SectionHeader';
 import { CategoryId, homeCategories } from '@/data/monuments';
 import { useAuth } from '@/context/AuthContext';
 import { filterMonumentList, useMonuments } from '@/data/useMonuments';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -44,6 +45,7 @@ export default function HomeScreen() {
     refetch,
     isRefetching,
   } = useMonuments();
+  useRefreshOnFocus();
 
   const featured = monuments?.[0];
   const popular = useMemo(() => {
@@ -200,7 +202,10 @@ export default function HomeScreen() {
                     key={monument.id}
                     monument={monument}
                     fullWidth
-                    onPress={() => router.push(`/monument/${monument.id}`)}
+                    onPress={() => router.push({
+                        pathname: '/monument/[id]',
+                        params: { id: monument.id },
+                      })}
                   />
                 ))}
               </View>
@@ -231,7 +236,10 @@ export default function HomeScreen() {
                 />
                 <FeaturedCard
                   monument={featured}
-                  onPress={() => router.push(`/monument/${featured.id}`)}
+                  onPress={() => router.push({
+                      pathname: '/monument/[id]',
+                      params: { id: featured.id },
+                    })}
                 />
               </View>
             ) : (
@@ -270,7 +278,10 @@ export default function HomeScreen() {
                     <PopularCard
                       key={monument.id}
                       monument={monument}
-                      onPress={() => router.push(`/monument/${monument.id}`)}
+                      onPress={() => router.push({
+                        pathname: '/monument/[id]',
+                        params: { id: monument.id },
+                      })}
                     />
                   ))}
                 </ScrollView>

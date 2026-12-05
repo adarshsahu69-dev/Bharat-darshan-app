@@ -20,6 +20,7 @@ import { ProfileAvatarButton } from '@/components/ProfileAvatarButton';
 import { SearchBar } from '@/components/SearchBar';
 import { CategoryId, homeCategories } from '@/data/monuments';
 import { filterMonumentList, useMonuments } from '@/data/useMonuments';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export default function ExploreScreen() {
@@ -49,6 +50,7 @@ export default function ExploreScreen() {
     refetch,
     isRefetching,
   } = useMonuments();
+  useRefreshOnFocus();
 
   const states = useMemo(
     () => Array.from(new Set((monuments ?? []).map((m) => m.state))).sort(),
@@ -294,7 +296,12 @@ export default function ExploreScreen() {
             <ExploreCard
               key={monument.id}
               monument={monument}
-              onPress={() => router.push(`/monument/${monument.id}`)}
+              onPress={() =>
+                router.push({
+                  pathname: '/monument/[id]',
+                  params: { id: monument.id },
+                })
+              }
             />
           ))
         )}

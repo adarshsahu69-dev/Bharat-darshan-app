@@ -106,6 +106,26 @@ export async function fetchMonuments() {
   return (data ?? []) as MonumentRow[];
 }
 
+/**
+ * Route params can arrive URL-encoded (e.g. "agra%20fort") or with stray
+ * spaces, which then never matches the row id. Decode and trim before use.
+ */
+export function normalizeMonumentId(raw: string): string {
+  let id = raw ?? '';
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const decoded = decodeURIComponent(id);
+      if (decoded === id) {
+        break;
+      }
+      id = decoded;
+    } catch {
+      break;
+    }
+  }
+  return id.trim();
+}
+
 /** Fetch a single monument by id. */
 export async function fetchMonument(id: string) {
   const { data, error } = await supabase

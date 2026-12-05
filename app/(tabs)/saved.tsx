@@ -17,6 +17,7 @@ import { ExploreCard } from '@/components/ExploreCard';
 import { ProfileAvatarButton } from '@/components/ProfileAvatarButton';
 import { useAuth } from '@/context/AuthContext';
 import { CategoryId, Monument } from '@/data/monuments';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { useMonuments } from '@/data/useMonuments';
 import { useBookmarkStore } from '@/store/bookmarkStore';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -52,6 +53,7 @@ export default function SavedScreen() {
     refetch,
     isRefetching,
   } = useMonuments();
+  useRefreshOnFocus();
 
   const [activeCategory, setActiveCategory] = useState<SavedCategory>('all');
   const [tripTarget, setTripTarget] = useState<{
@@ -79,7 +81,7 @@ export default function SavedScreen() {
   const countLabel = `${savedCount} ${savedCount === 1 ? 'place' : 'places'} saved`;
 
   const openDetails = (monument: Monument) => {
-    router.push(`/monument/${monument.id}`);
+    router.push({ pathname: '/monument/[id]', params: { id: monument.id } });
   };
 
   if (isPending) {

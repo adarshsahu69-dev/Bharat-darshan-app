@@ -6,6 +6,7 @@ import {
   fetchMonument,
   fetchMonuments,
   monumentKeys,
+  normalizeMonumentId,
   toMonument,
 } from '@/data/monumentsApi';
 import {
@@ -37,7 +38,8 @@ export function useMonuments() {
  * A single monument by id. The detail cache is seeded from the list query when
  * available, so opening a details screen after browsing the list is instant.
  */
-export function useMonument(id: string) {
+export function useMonument(rawId: string) {
+  const id = normalizeMonumentId(rawId);
   return useQuery({
     queryKey: monumentKeys.detail(id),
     queryFn: async () => {
