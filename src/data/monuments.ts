@@ -68,6 +68,16 @@ export type Monument = {
   timings?: string;
   lat: number;
   lng: number;
+  /** Optional detail fields, filled from the Supabase `monuments` row. */
+  dynasty?: string;
+  address?: string;
+  entryFee?: string;
+  bestTime?: string;
+  duration?: string;
+  highlights?: { icon?: string; title: string; description: string }[];
+  history?: string;
+  howToReach?: string;
+  nearby?: string;
 };
 
 /** Returns the full photo list for a monument (real data only, no placeholders). */
@@ -104,6 +114,9 @@ export type MonumentDetail = {
   bestTime: string;
   duration: string;
   overview: string;
+  history?: string;
+  howToReach?: string;
+  nearby?: string;
   highlights: {
     icon: 'auto-awesome' | 'door-front' | 'theater-comedy';
     title: string;
@@ -969,6 +982,12 @@ export const monumentDetails: Record<string, MonumentDetail> = {
     entryFee: '₹100 / ₹550',
     bestTime: 'Oct - Mar',
     duration: '2.5 - 3 Hrs',
+    history:
+      'Amber Fort was founded by Raja Alan Singh in 967 CE and expanded by the Kachwaha rulers of Jaipur from the 16th century onward.',
+    howToReach:
+      'Amber Fort is 11 km from Jaipur city centre. Public buses and taxis run from the Pink City, and the Sun Gate is the main visitor entrance.',
+    nearby:
+      'Nearby attractions include Jaigarh Fort, Nahargarh Fort, Jal Mahal and the old walled city of Amer.',
     overview:
       'Perched high on the rugged Cheel ka Teela (Hill of Eagles), Amber Fort is celebrated for its artistic Hindu-style elements. Built with red sandstone and white marble, the opulent palace complex is laid out over four distinct courtyards overlooking the tranquil waters of Maota Lake.',
     highlights: [

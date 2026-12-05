@@ -29,6 +29,16 @@ export type MonumentRow = {
   rating: number | null;
   review_count: string | null;
   is_unesco: boolean | null;
+  /** Optional detail columns (see supabase/monument-details.sql). */
+  dynasty?: string | null;
+  address?: string | null;
+  entry_fee?: string | null;
+  best_time?: string | null;
+  duration?: string | null;
+  highlights?: unknown;
+  history?: string | null;
+  how_to_reach?: string | null;
+  nearby?: string | null;
 };
 
 /** Query keys — keep them namespaced so cache invalidation is predictable. */
@@ -39,6 +49,25 @@ export const monumentKeys = {
       ? [...monumentKeys.all, 'search', filters.search]
       : monumentKeys.all,
   detail: (id: string) => [...monumentKeys.all, 'detail', id] as const,
+};
+
+function toHighlights(value: unknown) {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const list = value.filter(
+    (h): h is { icon?: string; title: string; description: string } =>
+      typeof h === 'object' &&
+      h !== null &&
+      typeof (h as { title?: unknown }).title === 'string' &&
+      typeof (h as { description?: unknown }).description === 'string',
+  );
+  return list.length > 0 ? list : undefined;
+}
+
+const clean = (v: string | null | undefined) => {
+  const t = v?.trim();
+  return t ? t : undefined;
 };
 
 function toPhotoArray(value: unknown): string[] {
@@ -91,6 +120,15 @@ export function toMonument(row: MonumentRow) {
     timings: row.timings ?? undefined,
     lat: row.lat ?? 0,
     lng: row.lng ?? 0,
+    dynasty: clean(row.dynasty),
+    address: clean(row.address),
+    entryFee: clean(row.entry_fee),
+    bestTime: clean(row.best_time),
+    duration: clean(row.duration),
+    highlights: toHighlights(row.highlights),
+    history: clean(row.history),
+    howToReach: clean(row.how_to_reach),
+    nearby: clean(row.nearby),
   };
 }
 

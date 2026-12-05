@@ -22,7 +22,7 @@ export function MonumentIntro({ monument, detail }: Props) {
           { color: theme.colors.primary, textTransform: 'uppercase' },
         ]}
       >
-        {detail?.dynasty ?? monument.eyebrow ?? monument.category}
+        {monument.dynasty ?? detail?.dynasty ?? monument.eyebrow ?? monument.category}
       </Text>
       <Text
         style={[
@@ -44,7 +44,7 @@ export function MonumentIntro({ monument, detail }: Props) {
             { color: theme.colors.onSurfaceVariant, flexShrink: 1 },
           ]}
         >
-          {detail?.address ?? `${monument.city}, ${monument.state}`}
+          {monument.address ?? detail?.address ?? `${monument.city}, ${monument.state}`}
         </Text>
       </View>
 

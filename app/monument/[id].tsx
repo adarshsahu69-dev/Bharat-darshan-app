@@ -165,12 +165,8 @@ export default function MonumentDetailScreen() {
 
         <View style={styles.content}>
           <MonumentIntro monument={monument} detail={detail} />
-          {detail ? (
-            <>
-              <QuickInfoRow detail={detail} />
-              <DetailTabs detail={detail} />
-            </>
-          ) : null}
+          <QuickInfoRow monument={monument} detail={detail} />
+          <DetailTabs monument={monument} detail={detail} />
         </View>
       </ScrollView>
 
