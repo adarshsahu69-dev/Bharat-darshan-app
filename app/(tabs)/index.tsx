@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -202,10 +203,12 @@ export default function HomeScreen() {
                     key={monument.id}
                     monument={monument}
                     fullWidth
-                    onPress={() => router.push({
+                    onPress={() =>
+                      router.push({
                         pathname: '/monument/[id]',
                         params: { id: monument.id },
-                      })}
+                      })
+                    }
                   />
                 ))}
               </View>
@@ -236,10 +239,12 @@ export default function HomeScreen() {
                 />
                 <FeaturedCard
                   monument={featured}
-                  onPress={() => router.push({
+                  onPress={() =>
+                    router.push({
                       pathname: '/monument/[id]',
                       params: { id: featured.id },
-                    })}
+                    })
+                  }
                 />
               </View>
             ) : (
@@ -265,26 +270,32 @@ export default function HomeScreen() {
                   title="Popular Near You"
                   right={<SeeAll onPress={() => router.push('/explore')} />}
                 />
-                <ScrollView
+                {/* FlatList instead of a plain horizontal ScrollView, because
+                    PopularCard contains PhotoCarousel (a horizontal FlatList). */}
+                <FlatList
                   horizontal
+                  data={popular}
+                  keyExtractor={(monument) => String(monument.id)}
                   showsHorizontalScrollIndicator={false}
+                  ItemSeparatorComponent={() => (
+                    <View style={{ width: theme.spacing.lg }} />
+                  )}
                   contentContainerStyle={{
-                    gap: theme.spacing.lg,
                     paddingRight: theme.spacing.page,
                     paddingVertical: theme.spacing.xs,
                   }}
-                >
-                  {popular.map((monument) => (
+                  renderItem={({ item: monument }) => (
                     <PopularCard
-                      key={monument.id}
                       monument={monument}
-                      onPress={() => router.push({
-                        pathname: '/monument/[id]',
-                        params: { id: monument.id },
-                      })}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/monument/[id]',
+                          params: { id: monument.id },
+                        })
+                      }
                     />
-                  ))}
-                </ScrollView>
+                  )}
+                />
               </View>
             ) : null}
           </>
@@ -374,8 +385,6 @@ function HomeHeader({
     </SafeAreaView>
   );
 }
-
-
 
 function NotificationButton() {
   const theme = useTheme();
