@@ -15,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import * as Sentry from '@sentry/react-native';
 
 import { QueryClientProvider } from '@tanstack/react-query';
 
@@ -23,6 +24,12 @@ import { supabase } from '@/lib/supabase';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { statusBarStyle } from '@/theme/statusBar';
 import { queryClient } from '@/lib/queryClient';
+
+Sentry.init({
+  dsn: 'https://dc145071d54f45bdac210fda22a28fc7@app.glitchtip.com/30514',
+  tracesSampleRate: 0.01, // 1% of transactions
+  autoSessionTracking: false, // GlitchTip does not support sessions
+});
 
 function parseAuthParams(url: string, parsed: ReturnType<typeof Linking.parse>) {
   const queryParams = parsed.queryParams ?? {};
@@ -153,7 +160,7 @@ function RootLayoutContent() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
@@ -164,3 +171,5 @@ export default function RootLayout() {
     </QueryClientProvider>
   );
 }
+
+export default Sentry.wrap(RootLayout);
