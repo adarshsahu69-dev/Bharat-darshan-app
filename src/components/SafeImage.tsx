@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { Image, ImageContentFit } from 'expo-image';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ImageStyle,
   StyleProp,
@@ -46,6 +46,17 @@ export function SafeImage({
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [failed, setFailed] = useState(false);
+  const failedUriRef = useRef<string | undefined>(undefined);
+
+  // expo-image recycles views between list items, so the failure flag has to
+  // be reset whenever the URI changes. Otherwise one broken image would keep
+  // showing the placeholder for every other monument that reuses the view.
+  useEffect(() => {
+    if (failedUriRef.current !== uri) {
+      failedUriRef.current = uri;
+      setFailed(false);
+    }
+  }, [uri]);
 
   const hasUri = typeof uri === 'string' && uri.trim().length > 0 && !failed;
   const fit = contentFit ?? (resizeMode as ImageContentFit) ?? 'cover';

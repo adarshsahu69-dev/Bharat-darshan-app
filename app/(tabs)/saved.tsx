@@ -3,6 +3,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -254,21 +255,15 @@ export default function SavedScreen() {
           </Pressable>
         </View>
       ) : (
-        <ScrollView
+        <FlatList
+          data={filteredMonuments}
+          keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={() => {
-                void refetch();
-              }}
-              tintColor={theme.colors.primary}
-              colors={[theme.colors.primary]}
-            />
-          }
-        >
-          {filteredMonuments.length === 0 ? (
+          ItemSeparatorComponent={() => (
+            <View style={{ height: theme.spacing.lg }} />
+          )}
+          ListEmptyComponent={
             <View style={styles.filteredEmpty}>
               <Text
                 style={[
@@ -279,25 +274,40 @@ export default function SavedScreen() {
                 No saved places in this category.
               </Text>
             </View>
-          ) : (
-            filteredMonuments.map((monument) => (
-              <ExploreCard
-                key={monument.id}
-                monument={monument}
-                onPress={() => openDetails(monument)}
-                showActions
-                onAddToTrip={(selected) => {
-                  // Guests must sign in before planning a trip.
-                  if (!user) {
-                    router.push({ pathname: '/(auth)/login', params: { redirect: pathname } });
-                    return;
-                  }
-                  setTripTarget({ id: selected.id, name: selected.name });
-                }}
-              />
-            ))
+          }
+          renderItem={({ item }) => (
+            <ExploreCard
+              monument={item}
+              onPress={() => openDetails(item)}
+              showActions
+              onAddToTrip={(selected) => {
+                // Guests must sign in before planning a trip.
+                if (!user) {
+                  router.push({ pathname: '/(auth)/login', params: { redirect: pathname } });
+                  return;
+                }
+                setTripTarget({ id: selected.id, name: selected.name });
+              }}
+            />
           )}
-        </ScrollView>
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                void refetch();
+              }}
+              tintColor={theme.colors.primary}
+              colors={[theme.colors.primary]}
+            />
+          }
+          // Keep the number of mounted cards small so off-screen cards (and
+          // their images) are not mounted at all.
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+          removeClippedSubviews
+          updateCellsBatchingPeriod={50}
+        />
       )}
 
       <AddToTripSheet

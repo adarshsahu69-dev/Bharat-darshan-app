@@ -28,7 +28,7 @@ import { queryClient } from '@/lib/queryClient';
 Sentry.init({
   dsn: 'https://dc145071d54f45bdac210fda22a28fc7@app.glitchtip.com/30514',
   tracesSampleRate: 0.01, // 1% of transactions
-  autoSessionTracking: false, // GlitchTip does not support sessions
+  enableAutoSessionTracking: false, // GlitchTip does not support sessions
 });
 
 function parseAuthParams(url: string, parsed: ReturnType<typeof Linking.parse>) {

@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Modal,
   Pressable,
   RefreshControl,
@@ -21,6 +22,7 @@ import { SearchBar } from '@/components/SearchBar';
 import { CategoryId, homeCategories } from '@/data/monuments';
 import { filterMonumentList, useMonuments } from '@/data/useMonuments';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useSearchDebounce } from '@/hooks/useSearchDebounce';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export default function ExploreScreen() {
@@ -57,19 +59,25 @@ export default function ExploreScreen() {
     [monuments],
   );
 
+  // The text input updates immediately; the list filter waits 300 ms so a
+  // long list is not re-filtered on every keystroke.
+  const debouncedSearch = useSearchDebounce(search);
+
   // One filtered list drives the chips, the state filter and the search box.
   const results = useMemo(
     () =>
       filterMonumentList(monuments ?? [], {
         categoryId: activeCategory ?? undefined,
         state: activeState,
-        search,
+        search: debouncedSearch,
       }),
-    [monuments, activeCategory, activeState, search],
+    [monuments, activeCategory, activeState, debouncedSearch],
   );
 
   const hasFilters =
-    activeCategory !== null || activeState !== null || search.trim().length > 0;
+    activeCategory !== null ||
+    activeState !== null ||
+    debouncedSearch.trim().length > 0;
 
   const reset = () => {
     setActiveCategory(null);
@@ -211,25 +219,19 @@ export default function ExploreScreen() {
         </View>
       </SafeAreaView>
 
-      <ScrollView
+      <FlatList
+        data={results}
+        keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           padding: theme.spacing.page,
           paddingBottom: theme.spacing.section,
-          gap: theme.spacing.lg,
         }}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => {
-              void refetch();
-            }}
-            tintColor={theme.colors.primary}
-            colors={[theme.colors.primary]}
-          />
-        }
-      >
-        <View style={styles.resultsHeader}>
+        ItemSeparatorComponent={() => (
+          <View style={{ height: theme.spacing.lg }} />
+        )}
+        ListHeaderComponent={
+          <View style={styles.resultsHeader}>
           <Text
             style={[
               theme.typography.bodySmMedium,
@@ -287,25 +289,38 @@ export default function ExploreScreen() {
               />
             </Pressable>
           )}
-        </View>
-
-        {results.length === 0 ? (
-          <EmptyState onAction={reset} />
-        ) : (
-          results.map((monument) => (
-            <ExploreCard
-              key={monument.id}
-              monument={monument}
-              onPress={() =>
-                router.push({
-                  pathname: '/monument/[id]',
-                  params: { id: monument.id },
-                })
-              }
-            />
-          ))
+          </View>
+        }
+        ListEmptyComponent={<EmptyState onAction={reset} />}
+        renderItem={({ item }) => (
+          <ExploreCard
+            monument={item}
+            onPress={() =>
+              router.push({
+                pathname: '/monument/[id]',
+                params: { id: item.id },
+              })
+            }
+          />
         )}
-      </ScrollView>
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => {
+              void refetch();
+            }}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+          />
+        }
+        // Keep the number of mounted cards small so off-screen cards (and
+        // their images) are not mounted at all.
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        removeClippedSubviews
+        updateCellsBatchingPeriod={50}
+      />
 
       <Modal
         visible={filterOpen}

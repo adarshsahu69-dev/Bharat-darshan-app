@@ -9,7 +9,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { getMonument } from '@/data/monuments';
+import { getMonument, Monument } from '@/data/monuments';
+import { monumentKeys } from '@/data/monumentsApi';
 import {
   BudgetCategoryId,
   createEmptyTrip,
@@ -19,6 +20,7 @@ import {
   TripDay,
   TripStop,
 } from '@/data/trips';
+import { queryClient } from '@/lib/queryClient';
 import { supabase } from '@/lib/supabase';
 import { useSettingsStore } from '@/store/settingsStore';
 
@@ -249,14 +251,27 @@ async function deleteTripRows(userId: string) {
   }
 }
 
+// Serialize Supabase writes so each mutation waits for the previous one to
+// finish. Without this, several setters called before the first insert returns
+// would each create their own row (currentTripRowId is still null until the
+// insert resolves), leaving duplicate rows per trip.
+let saveQueue: Promise<void> = Promise.resolve();
+
+function enqueuePersist(userId: string, trip: Trip | null) {
+  saveQueue = saveQueue.then(async () => {
+    if (trip) {
+      await upsertTripRow(userId, trip);
+    } else {
+      currentTripRowId = null;
+      await deleteTripRows(userId);
+    }
+  });
+}
+
 function persistTripIfNeeded(trip: Trip | null) {
   const userId = currentUserId;
   if (!userId) return;
-  if (trip) void upsertTripRow(userId, trip);
-  else {
-    currentTripRowId = null;
-    void deleteTripRows(userId);
-  }
+  enqueuePersist(userId, trip);
 }
 
 export type TripStore = {
@@ -400,7 +415,15 @@ export const useTripStore = create<TripStore>()(
         }),
 
       addStopToDay: (dayId, monumentId) => {
-        const monument = getMonument(monumentId);
+        // Prefer the Supabase monuments from the React Query cache so places
+        // that exist only in Supabase can be added. Fall back to the local
+        // seed only when the cache is empty (e.g. the list was never opened).
+        const cachedMonuments = queryClient.getQueryData<Monument[]>(
+          monumentKeys.all,
+        );
+        const monument =
+          cachedMonuments?.find((m) => m.id === monumentId) ??
+          getMonument(monumentId);
         if (!monument) return;
         const stop: TripStop = stopFromMonument(monument);
         set((state) => {

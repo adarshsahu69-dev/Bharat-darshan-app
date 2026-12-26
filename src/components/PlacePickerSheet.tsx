@@ -11,6 +11,7 @@ import {
   useMonuments,
 } from '@/data/useMonuments';
 import { TripDay } from '@/data/trips';
+import { useSearchDebounce } from '@/hooks/useSearchDebounce';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useTripStore } from '@/store/tripStore';
 
@@ -38,9 +39,12 @@ export function PlacePickerSheet({ visible, dayId, onClose }: Props) {
   const addStopToDay = useTripStore((state) => state.addStopToDay);
 
   const day = days.find((item) => item.id === dayId);
+  // The text input updates immediately; the list filter waits 300 ms so the
+  // catalogue is not re-filtered on every keystroke.
+  const debouncedSearch = useSearchDebounce(search);
   const results = useMemo(
-    () => filterMonumentList(monuments ?? [], { search }),
-    [monuments, search],
+    () => filterMonumentList(monuments ?? [], { search: debouncedSearch }),
+    [monuments, debouncedSearch],
   );
   const existingIds = useMemo(
     () => new Set((day?.stops ?? []).map((stop) => stop.monumentId)),
@@ -144,7 +148,7 @@ export function PlacePickerSheet({ visible, dayId, onClose }: Props) {
               { color: theme.colors.onSurfaceVariant, marginTop: theme.spacing.sm },
             ]}
           >
-            No places match “{search}”.
+No places match “{debouncedSearch}”.
           </Text>
         </View>
       ) : (

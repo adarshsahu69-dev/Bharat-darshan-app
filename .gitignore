@@ -32,3 +32,7 @@ yarn-error.*
 .DS_Store
 .vscode/
 .idea/
+# backup snapshot (not source)
+.base/
+# polydev internal backups/state (not source)
+.polydev/

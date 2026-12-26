@@ -6,13 +6,16 @@
  * Requirements:
  * - Node 18+ (built-in fetch)
  * - Official @supabase/supabase-js
+ * - sharp (for WebP conversion; install with `npm i -D sharp`)
  * - SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from environment variables only
  *
  * Run:
+ *   npm i -D sharp
  *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/upload-images.mjs
  */
 
 import { createClient } from '@supabase/supabase-js';
+import sharp from 'sharp';
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -155,12 +158,30 @@ async function downloadImage(url) {
   if (!response.ok) {
     throw new Error(`Download failed: HTTP ${response.status}`);
   }
-  const contentType = response.headers.get('content-type') || 'image/jpeg';
-  const arrayBuffer = await response.arrayBuffer();
+const arrayBuffer = await response.arrayBuffer();
   if (!arrayBuffer || arrayBuffer.byteLength === 0) {
     throw new Error('Downloaded image is empty');
   }
-  return { data: new Uint8Array(arrayBuffer), contentType };
+  return new Uint8Array(arrayBuffer);
+}
+
+const MAX_IMAGE_WIDTH = 1600;
+const WEBP_QUALITY = 80;
+
+// Convert the downloaded bytes to a real WebP image, capped at MAX_IMAGE_WIDTH
+// wide. Aspect ratio is preserved; images already narrower than the cap are
+// only re-encoded (not upscaled).
+async function convertToWebp(data) {
+  const { data: webp, info } = await sharp(data, { failOn: 'none' })
+    .rotate() // honour EXIF orientation before resizing
+    .resize({
+      width: MAX_IMAGE_WIDTH,
+      withoutEnlargement: true,
+    })
+    .webp({ quality: WEBP_QUALITY })
+    .toBuffer({ resolveWithObject: true });
+
+  return { data: new Uint8Array(webp), info };
 }
 
 async function processRow(row) {
@@ -169,14 +190,15 @@ async function processRow(row) {
     throw new Error('Missing image_url');
   }
 
-  const { data, contentType } = await downloadImage(source.url);
-  const objectPath = `${row.id}/cover.jpg`;
+const { data } = await downloadImage(source.url);
+  const { data: webpData, info } = await convertToWebp(data);
+  const objectPath = `${row.id}/cover.webp`;
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
-    .upload(objectPath, data, {
+    .upload(objectPath, webpData, {
       upsert: true,
-      contentType,
+      contentType: 'image/webp',
     });
   if (uploadError) {
     throw new Error(`Upload failed: ${uploadError.message}`);
@@ -198,19 +220,27 @@ async function processRow(row) {
     throw new Error(`Row update failed: ${updateError.message}`);
   }
 
-  return { status: 'ok', error: '', pickedFile: source.pickedFile };
+return {
+    status: 'ok',
+    error: '',
+    pickedFile: source.pickedFile,
+    width: info.width,
+    height: info.height,
+    bytes: webpData.byteLength,
+  };
 }
 
 function printSummary(results) {
   const idWidth = Math.max(2, ...results.map((r) => r.id.length));
   const statusWidth = Math.max(6, ...results.map((r) => r.status.length));
-  const header = `${'id'.padEnd(idWidth)}  ${'status'.padEnd(statusWidth)}  error`;
-  const divider = `${'-'.repeat(idWidth)}  ${'-'.repeat(statusWidth)}  -----`;
+const sizeWidth = Math.max(4, ...results.map((r) => r.size.length));
+  const header = `${'id'.padEnd(idWidth)}  ${'status'.padEnd(statusWidth)}  ${'size'.padEnd(sizeWidth)}  kb   error`;
+  const divider = `${'-'.repeat(idWidth)}  ${'-'.repeat(statusWidth)}  ${'-'.repeat(sizeWidth)}  ---  -----`;
   console.log('\n' + header);
   console.log(divider);
   for (const result of results) {
     console.log(
-      `${result.id.padEnd(idWidth)}  ${result.status.padEnd(statusWidth)}  ${result.error}`,
+      `${result.id.padEnd(idWidth)}  ${result.status.padEnd(statusWidth)}  ${result.size.padEnd(sizeWidth)}  ${String(result.kb).padEnd(4)}  ${result.error}`,
     );
   }
   const ok = results.filter((r) => r.status === 'ok').length;
@@ -240,13 +270,22 @@ async function main() {
     const row = rows[i];
     try {
       const result = await processRow(row);
-      results.push({ id: row.id, status: 'ok', error: '' });
-      if (result.pickedFile) {
-        // Already printed at pick time for visibility.
-      }
+      results.push({
+        id: row.id,
+        status: 'ok',
+        error: '',
+        size: `${result.width}x${result.height}`,
+        kb: Math.round(result.bytes / 1024),
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      results.push({ id: row.id, status: 'failed', error: message });
+      results.push({
+        id: row.id,
+        status: 'failed',
+        error: message,
+        size: '-',
+        kb: '-',
+      });
       console.error(`Failed ${row.id}: ${message}`);
     }
 

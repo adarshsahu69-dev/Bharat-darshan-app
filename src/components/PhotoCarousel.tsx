@@ -81,6 +81,12 @@ export function PhotoCarousel({
           scrollEventThrottle={16}
           decelerationRate="fast"
           bounces={false}
+          // Only the visible photo (and its immediate neighbours) is mounted,
+          // so an off-screen card does not keep every photo alive.
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
+          windowSize={3}
+          removeClippedSubviews
           renderItem={({ item }) => (
             <View style={{ width, height: height ?? '100%' }}>
               <SafeImage

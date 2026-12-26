@@ -24,6 +24,7 @@ import { CategoryId, homeCategories } from '@/data/monuments';
 import { useAuth } from '@/context/AuthContext';
 import { filterMonumentList, useMonuments } from '@/data/useMonuments';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useSearchDebounce } from '@/hooks/useSearchDebounce';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -57,17 +58,22 @@ export default function HomeScreen() {
     return [...inHome, ...others].slice(0, 4);
   }, [monuments, homeState]);
 
+  // The text input updates immediately; the list filter waits 300 ms so a
+  // long list is not re-filtered on every keystroke.
+  const debouncedSearch = useSearchDebounce(search);
+
   // One filtered list drives both the category chips and the search box.
   const results = useMemo(
     () =>
       filterMonumentList(monuments ?? [], {
         categoryId: activeCategory ?? undefined,
-        search,
+        search: debouncedSearch,
       }),
-    [monuments, activeCategory, search],
+    [monuments, activeCategory, debouncedSearch],
   );
 
-  const isFiltering = activeCategory !== null || search.trim().length > 0;
+  const isFiltering =
+    activeCategory !== null || debouncedSearch.trim().length > 0;
   const activeLabel =
     homeCategories.find((category) => category.id === activeCategory)?.label ??
     'All Sites';
@@ -121,102 +127,132 @@ export default function HomeScreen() {
         onClear={() => setSearch('')}
       />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: theme.spacing.section }}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => {
-              void refetch();
-            }}
-            tintColor={theme.colors.primary}
-            colors={[theme.colors.primary]}
-          />
-        }
+      <View
+        style={{
+          paddingTop: theme.spacing.md,
+          paddingLeft: theme.spacing.page,
+        }}
       >
-        <View
-          style={{
-            paddingTop: theme.spacing.md,
-            paddingLeft: theme.spacing.page,
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            gap: 10,
+            paddingRight: theme.spacing.page,
+            paddingVertical: theme.spacing.xs,
           }}
         >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{
-              gap: 10,
-              paddingRight: theme.spacing.page,
-              paddingVertical: theme.spacing.xs,
-            }}
-          >
-            {homeCategories.map((category) => (
-              <CategoryChip
-                key={category.id}
-                label={category.label}
-                icon={category.icon}
-                tone={category.tone}
-                active={activeCategory === category.id}
-                onPress={() =>
-                  setActiveCategory((current) =>
-                    current === category.id ? null : category.id,
-                  )
-                }
-              />
-            ))}
-          </ScrollView>
-        </View>
-
-        {isFiltering ? (
-          <View
-            style={{
-              paddingHorizontal: theme.spacing.page,
-              marginTop: theme.spacing.lg,
-            }}
-          >
-            <SectionHeader
-              eyebrow="Filtered Results"
-              title={search.trim() ? `Results for “${search.trim()}”` : activeLabel}
-              right={
-                <Text
-                  style={[
-                    theme.typography.labelMdStrong,
-                    { color: theme.colors.primary },
-                  ]}
-                >
-                  {results.length}
-                </Text>
+          {homeCategories.map((category) => (
+            <CategoryChip
+              key={category.id}
+              label={category.label}
+              icon={category.icon}
+              tone={category.tone}
+              active={activeCategory === category.id}
+              onPress={() =>
+                setActiveCategory((current) =>
+                  current === category.id ? null : category.id,
+                )
               }
             />
+          ))}
+        </ScrollView>
+      </View>
 
-            {results.length === 0 ? (
+      {isFiltering ? (
+        <FlatList
+          data={results}
+          keyExtractor={(item) => String(item.id)}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: theme.spacing.section }}
+          ItemSeparatorComponent={() => (
+            <View style={{ height: theme.spacing.lg }} />
+          )}
+          ListHeaderComponent={
+            <View
+              style={{
+                paddingHorizontal: theme.spacing.page,
+                marginTop: theme.spacing.lg,
+              }}
+            >
+              <SectionHeader
+                eyebrow="Filtered Results"
+                title={
+                  debouncedSearch.trim()
+                    ? `Results for “${debouncedSearch.trim()}”`
+                    : activeLabel
+                }
+                right={
+                  <Text
+                    style={[
+                      theme.typography.labelMdStrong,
+                      { color: theme.colors.primary },
+                    ]}
+                  >
+                    {results.length}
+                  </Text>
+                }
+              />
+            </View>
+          }
+          ListEmptyComponent={
+            <View style={{ paddingHorizontal: theme.spacing.page }}>
               <EmptyState
                 onAction={() => {
                   setActiveCategory(null);
                   setSearch('');
                 }}
               />
-            ) : (
-              <View style={{ gap: theme.spacing.lg }}>
-                {results.map((monument) => (
-                  <PopularCard
-                    key={monument.id}
-                    monument={monument}
-                    fullWidth
-                    onPress={() =>
-                      router.push({
-                        pathname: '/monument/[id]',
-                        params: { id: monument.id },
-                      })
-                    }
-                  />
-                ))}
-              </View>
-            )}
-          </View>
-        ) : (
-          <>
-            {featured ? (
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={{ paddingHorizontal: theme.spacing.page }}>
+              <PopularCard
+                monument={item}
+                fullWidth
+                onPress={() =>
+                  router.push({
+                    pathname: '/monument/[id]',
+                    params: { id: item.id },
+                  })
+                }
+              />
+            </View>
+          )}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                void refetch();
+              }}
+              tintColor={theme.colors.primary}
+              colors={[theme.colors.primary]}
+            />
+          }
+          // Keep the number of mounted cards small so off-screen cards (and
+          // their images) are not mounted at all.
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+          removeClippedSubviews
+          updateCellsBatchingPeriod={50}
+        />
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: theme.spacing.section }}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                void refetch();
+              }}
+              tintColor={theme.colors.primary}
+              colors={[theme.colors.primary]}
+            />
+          }
+        >
+          {featured ? (
               <View
                 style={{
                   paddingHorizontal: theme.spacing.page,
@@ -298,9 +334,8 @@ export default function HomeScreen() {
                 />
               </View>
             ) : null}
-          </>
-        )}
-      </ScrollView>
+        </ScrollView>
+      )}
     </View>
   );
 }

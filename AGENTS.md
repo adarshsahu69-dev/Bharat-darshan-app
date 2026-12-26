@@ -1,0 +1,38 @@
+# Project notes
+
+## Sandbox / tooling
+- This sandbox has no symlink support, so `node_modules/.bin` is empty. Run
+  typecheck/tests via node directly:
+  - `node node_modules/typescript/bin/tsc --noEmit`
+  - `CI=1 node node_modules/jest/bin/jest.js`
+- If `react-native` types are missing (`node_modules/react-native/types_generated/index.d.ts`
+  absent) and tsc reports "Could not find a declaration file for module 'react-native'"
+  / "Cannot find name '__DEV__'", repair with `npm install --no-audit --no-fund`.
+
+## App
+- Sentry is already initialised in `app/_layout.tsx` with a GlitchTip DSN
+  (Phase 3 relates to this).
+
+## Phase 1 (Fast) notes
+- Search boxes are debounced via `src/hooks/useSearchDebounce.ts` (300 ms,
+  `use-debounce`); the input stays live, only the filtered list waits.
+- Long lists (Explore, Saved, Home filtered results, popular row, PhotoCarousel)
+  use FlatList with `removeClippedSubviews` + small `windowSize` so off-screen
+  cards/images are not mounted.
+- `src/data/profileApi.ts` fetches each stats table once with
+  `{ count: 'exact' }` instead of separate count + row queries.
+- `scripts/upload-images.mjs` converts to real WebP via `sharp`
+  (max width 1600, aspect preserved, no upscale). Not run; see its header for
+  the command. `sharp` is a devDependency.
+- `SafeImage` resets its error state when the URI changes (expo-image recycles
+  views between list items).
+
+## Phase 2 (Secure) verification
+- App ships only the ANON key (`Constants.expoConfig.extra`). `service_role` is
+  used only server-side in `supabase/functions/delete-user/index.ts` — never in
+  the app. No hardcoded secrets in source.
+- All DB access uses supabase-js query methods (`.from/.select/.insert/.update/.delete/.upsert`); no raw SQL/RPC from the app.
+- RLS enabled on all three tables: `monuments`, `saved_places`, `trips`.
+  Storage: `monument-images` (public read) and `avatars` (per-user policies).
+- Rate limits + password hashing handled by Supabase Auth; no cookies used.
+  No changes needed in Phase 2.
