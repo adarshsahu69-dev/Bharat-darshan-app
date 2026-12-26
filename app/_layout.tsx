@@ -19,6 +19,7 @@ import * as Sentry from '@sentry/react-native';
 
 import { QueryClientProvider } from '@tanstack/react-query';
 
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AuthProvider } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
@@ -29,6 +30,19 @@ Sentry.init({
   dsn: 'https://dc145071d54f45bdac210fda22a28fc7@app.glitchtip.com/30514',
   tracesSampleRate: 0.01, // 1% of transactions
   enableAutoSessionTracking: false, // GlitchTip does not support sessions
+  // Attach the build/release so crashes are traceable to a specific build.
+  release: __DEV__ ? 'dev' : 'release',
+  // Scrub anything that looks like a credential before it leaves the device.
+  beforeSend(event) {
+    if (event.request?.headers) {
+      for (const name of Object.keys(event.request.headers)) {
+        if (/authorization|cookie|api[-_]?key/i.test(name)) {
+          delete event.request.headers[name];
+        }
+      }
+    }
+    return event;
+  },
 });
 
 function parseAuthParams(url: string, parsed: ReturnType<typeof Linking.parse>) {
@@ -162,13 +176,15 @@ function RootLayoutContent() {
 
 function RootLayout() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <AuthProvider>
-          <RootLayoutContent />
-        </AuthProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <ErrorBoundary fallbackTitle="app">
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <AuthProvider>
+            <RootLayoutContent />
+          </AuthProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

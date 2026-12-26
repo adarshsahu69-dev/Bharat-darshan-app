@@ -27,6 +27,23 @@
 - `SafeImage` resets its error state when the URI changes (expo-image recycles
   views between list items).
 
+## Phase 3 (Reliable) notes
+- `src/components/ErrorBoundary.tsx`: React error boundary (with Sentry
+  `captureException` + a themed fallback/retry) wraps the app in `app/_layout.tsx`
+  so a render crash never blanks the app.
+- `src/lib/errorReporting.ts`: single place that reports errors to Sentry with
+  de-duplication (`reportQueryError` for React Query, `reportError` for stores).
+- `src/lib/queryClient.ts`: reports query/mutation failures to Sentry (deduped by
+  key), retries transient failures up to 2× with backoff, and does NOT retry
+  401/403/422/auth/validation errors.
+- `app/_layout.tsx`: Sentry init sets `release` (dev/release) and scrubs
+  Authorization/Cookie/API-key headers in `beforeSend`. (Note: this Sentry version
+  does not accept `enableNetworkTracking`/`enableBreadcrumbs` options.)
+- `src/components/OfflineBanner.tsx`: shown on the tabs when monument data is the
+  offline fallback (`useIsOfflineFallback`), so users know data may be stale.
+- `src/store/tripStore.ts`: Supabase write failures also go to Sentry via
+  `reportError` (kept the `__DEV__` console logs).
+
 ## Phase 2 (Secure) verification
 - App ships only the ANON key (`Constants.expoConfig.extra`). `service_role` is
   used only server-side in `supabase/functions/delete-user/index.ts` — never in

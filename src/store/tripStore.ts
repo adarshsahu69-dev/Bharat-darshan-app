@@ -21,6 +21,7 @@ import {
   TripStop,
 } from '@/data/trips';
 import { queryClient } from '@/lib/queryClient';
+import { reportError } from '@/lib/errorReporting';
 import { supabase } from '@/lib/supabase';
 import { useSettingsStore } from '@/store/settingsStore';
 
@@ -212,6 +213,7 @@ async function upsertTripRow(userId: string, trip: Trip) {
           hint: error.hint,
         });
       }
+      reportError(error, { operation: 'updateTrip', rowId: currentTripRowId });
     }
     return;
   }
@@ -230,6 +232,7 @@ async function upsertTripRow(userId: string, trip: Trip) {
         hint: error.hint,
       });
     }
+    reportError(error, { operation: 'insertTrip' });
     return;
   }
   if (data && typeof data.id === 'string') {
@@ -248,6 +251,7 @@ async function deleteTripRows(userId: string) {
         hint: error.hint,
       });
     }
+    reportError(error, { operation: 'deleteTrips' });
   }
 }
 
