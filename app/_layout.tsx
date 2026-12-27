@@ -20,6 +20,7 @@ import * as Sentry from '@sentry/react-native';
 import { QueryClientProvider } from '@tanstack/react-query';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { Toast } from '@/components/Toast';
 import { AuthProvider } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
@@ -164,6 +165,7 @@ function RootLayoutContent() {
     <>
       <StatusBar style={statusBarStyle(theme)} />
       <AuthLinkHandler />
+      <Toast />
       <Stack
         screenOptions={{
           headerShown: false,

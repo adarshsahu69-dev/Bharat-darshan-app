@@ -54,6 +54,19 @@
   avatars, badges, sheet handles) are still present; mapping them to tokens
   requires design decisions (see plan). Not yet done.
 
+## Phase 5 (Optimistic UI + fixed sizes) notes
+- `src/store/uiStore.ts` + `src/components/Toast.tsx`: global toast (auto-clears
+  after 3 s) shown when a save fails and the optimistic change is rolled back.
+  Rendered in `app/_layout.tsx`.
+- `src/store/tripStore.ts`: tracks `lastSyncedTrip`; on a failed Supabase
+  trip write the trip is rolled back to the last synced state and the toast
+  shows "Could not save trip changes. Changes reverted."
+- `src/store/bookmarkStore.ts`: `toggleSaved`/`removeSaved`/`clearSaved`
+  capture the base savedIds, apply the optimistic change, then roll back to
+  base and show a toast if the Supabase save/delete fails.
+- `src/components/PhotoCarousel.tsx`: item height defaults to a fixed
+  `DEFAULT_ITEM_HEIGHT` (200) instead of `'100%'`, so image slots don't shift.
+
 ## Phase 2 (Secure) verification
 - App ships only the ANON key (`Constants.expoConfig.extra`). `service_role` is
   used only server-side in `supabase/functions/delete-user/index.ts` — never in

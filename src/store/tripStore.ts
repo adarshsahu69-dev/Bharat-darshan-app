@@ -23,6 +23,7 @@ import {
 import { queryClient } from '@/lib/queryClient';
 import { reportError } from '@/lib/errorReporting';
 import { supabase } from '@/lib/supabase';
+import { useUiStore } from '@/store/uiStore';
 import { useSettingsStore } from '@/store/settingsStore';
 
 function clamp(value: number, min: number, max = Number.MAX_SAFE_INTEGER) {
@@ -175,6 +176,9 @@ const STORAGE_KEY = 'bharat-darshan-trip-v1';
 
 let currentUserId: string | null = null;
 let currentTripRowId: string | null = null;
+// Last trip known to be persisted to Supabase (or the last synced state).
+// Used to roll back optimistic local changes when a save fails.
+let lastSyncedTrip: Trip | null = null;
 
 // Persist only for guests; logged-in user data lives in Supabase.
 const guestOnlyStorage = createJSONStorage<{ trip: Trip | null }>(() => ({
@@ -191,7 +195,7 @@ const guestOnlyStorage = createJSONStorage<{ trip: Trip | null }>(() => ({
   },
 }));
 
-async function upsertTripRow(userId: string, trip: Trip) {
+async function upsertTripRow(userId: string, trip: Trip): Promise<boolean> {
   const payload = {
     user_id: userId,
     data: trip,
@@ -214,8 +218,10 @@ async function upsertTripRow(userId: string, trip: Trip) {
         });
       }
       reportError(error, { operation: 'updateTrip', rowId: currentTripRowId });
+      return false;
     }
-    return;
+    lastSyncedTrip = trip;
+    return true;
   }
 
   const { data, error } = await supabase
@@ -233,14 +239,16 @@ async function upsertTripRow(userId: string, trip: Trip) {
       });
     }
     reportError(error, { operation: 'insertTrip' });
-    return;
+    return false;
   }
   if (data && typeof data.id === 'string') {
     currentTripRowId = data.id;
   }
+  lastSyncedTrip = trip;
+  return true;
 }
 
-async function deleteTripRows(userId: string) {
+async function deleteTripRows(userId: string): Promise<boolean> {
   const { error } = await supabase.from('trips').delete().eq('user_id', userId);
   if (error) {
     if (__DEV__) {
@@ -252,7 +260,9 @@ async function deleteTripRows(userId: string) {
       });
     }
     reportError(error, { operation: 'deleteTrips' });
+    return false;
   }
+  return true;
 }
 
 // Serialize Supabase writes so each mutation waits for the previous one to
@@ -264,10 +274,23 @@ let saveQueue: Promise<void> = Promise.resolve();
 function enqueuePersist(userId: string, trip: Trip | null) {
   saveQueue = saveQueue.then(async () => {
     if (trip) {
-      await upsertTripRow(userId, trip);
+      const ok = await upsertTripRow(userId, trip);
+      if (!ok) {
+        // Roll back the optimistic local change to the last synced state.
+        useTripStore.setState({ trip: lastSyncedTrip });
+        useUiStore.getState().showMessage(
+          'Could not save trip changes. Changes reverted.',
+        );
+      }
     } else {
       currentTripRowId = null;
-      await deleteTripRows(userId);
+      const ok = await deleteTripRows(userId);
+      if (!ok) {
+        useTripStore.setState({ trip: lastSyncedTrip });
+        useUiStore.getState().showMessage(
+          'Could not delete trip. Changes reverted.',
+        );
+      }
     }
   });
 }
@@ -508,6 +531,7 @@ export const selectTrip = (state: TripStore) => state.trip;
 export async function syncTripStoreForUser(userId: string) {
   currentUserId = userId;
   currentTripRowId = null;
+  lastSyncedTrip = null;
   useTripStore.setState({ trip: null });
   await AsyncStorage.removeItem(STORAGE_KEY);
 
@@ -541,6 +565,7 @@ export async function syncTripStoreForUser(userId: string) {
 
   currentTripRowId = typeof row.id === 'string' ? row.id : null;
   const trip = sanitizeTrip(row.data);
+  lastSyncedTrip = trip;
   useTripStore.setState({ trip });
 }
 
@@ -548,6 +573,7 @@ export async function syncTripStoreForUser(userId: string) {
 export async function clearTripStoreOnLogout() {
   currentUserId = null;
   currentTripRowId = null;
+  lastSyncedTrip = null;
   useTripStore.setState({ trip: null });
   await AsyncStorage.removeItem(STORAGE_KEY);
 }

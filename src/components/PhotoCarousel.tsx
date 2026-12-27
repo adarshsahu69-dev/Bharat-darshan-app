@@ -11,6 +11,9 @@ import {
 import { SafeImage } from '@/components/SafeImage';
 import { useTheme } from '@/theme/ThemeProvider';
 
+// Fixed default item height so image slots keep a stable size (no layout shift).
+const DEFAULT_ITEM_HEIGHT = 200;
+
 type Props = {
   photos: string[];
   accessibilityLabel: string;
@@ -88,7 +91,7 @@ export function PhotoCarousel({
           windowSize={3}
           removeClippedSubviews
           renderItem={({ item }) => (
-            <View style={{ width, height: height ?? '100%' }}>
+            <View style={{ width, height: height ?? DEFAULT_ITEM_HEIGHT }}>
               <SafeImage
                 uri={item}
                 style={StyleSheet.absoluteFill}

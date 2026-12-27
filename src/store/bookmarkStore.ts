@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { supabase } from '@/lib/supabase';
+import { useUiStore } from '@/store/uiStore';
 
 type BookmarkState = {
   savedIds: string[];
@@ -54,7 +55,7 @@ async function fetchSavedIdsFromSupabase(userId: string): Promise<string[]> {
     .filter((id): id is string => Boolean(id));
 }
 
-async function upsertSavedId(userId: string, monumentId: string) {
+async function upsertSavedId(userId: string, monumentId: string): Promise<boolean> {
   const { error } = await supabase.from('saved_places').upsert(
     { user_id: userId, monument_id: monumentId },
     { onConflict: 'user_id,monument_id' },
@@ -68,10 +69,12 @@ async function upsertSavedId(userId: string, monumentId: string) {
         hint: error.hint,
       });
     }
+    return false;
   }
+  return true;
 }
 
-async function deleteSavedId(userId: string, monumentId: string) {
+async function deleteSavedId(userId: string, monumentId: string): Promise<boolean> {
   const { error } = await supabase
     .from('saved_places')
     .delete()
@@ -86,10 +89,12 @@ async function deleteSavedId(userId: string, monumentId: string) {
         hint: error.hint,
       });
     }
+    return false;
   }
+  return true;
 }
 
-async function clearSavedIds(userId: string) {
+async function clearSavedIds(userId: string): Promise<boolean> {
   const { error } = await supabase.from('saved_places').delete().eq('user_id', userId);
   if (error) {
     if (__DEV__) {
@@ -100,6 +105,20 @@ async function clearSavedIds(userId: string) {
         hint: error.hint,
       });
     }
+    return false;
+  }
+  return true;
+}
+
+// Roll back an optimistic change and surface a message to the user.
+function rollbackSaved(base: string[], message: string) {
+  useBookmarkStore.setState({ savedIds: base });
+  useUiStore.getState().showMessage(message);
+}
+
+function handleSaveResult(ok: boolean, base: string[], message: string) {
+  if (!ok) {
+    rollbackSaved(base, message);
   }
 }
 
@@ -110,27 +129,42 @@ export const useBookmarkStore = create<BookmarkState>()(
       toggleSaved: (id) => {
         const userId = currentUserId;
         const exists = get().savedIds.includes(id);
+        const base = get().savedIds;
         set((state) => ({
           savedIds: exists
             ? state.savedIds.filter((savedId) => savedId !== id)
             : [...state.savedIds, id],
         }));
         if (userId) {
-          if (exists) void deleteSavedId(userId, id);
-          else void upsertSavedId(userId, id);
+          const request = exists
+            ? deleteSavedId(userId, id)
+            : upsertSavedId(userId, id);
+          request
+            .then((ok) => handleSaveResult(ok, base, 'Could not save place changes. Changes reverted.'))
+            .catch(() => handleSaveResult(false, base, 'Could not save place changes. Changes reverted.'));
         }
       },
       removeSaved: (id) => {
         const userId = currentUserId;
+        const base = get().savedIds;
         set((state) => ({
           savedIds: state.savedIds.filter((savedId) => savedId !== id),
         }));
-        if (userId) void deleteSavedId(userId, id);
+        if (userId) {
+          deleteSavedId(userId, id)
+            .then((ok) => handleSaveResult(ok, base, 'Could not remove saved place. Changes reverted.'))
+            .catch(() => handleSaveResult(false, base, 'Could not remove saved place. Changes reverted.'));
+        }
       },
       clearSaved: () => {
         const userId = currentUserId;
+        const base = get().savedIds;
         set({ savedIds: [] });
-        if (userId) void clearSavedIds(userId);
+        if (userId) {
+          clearSavedIds(userId)
+            .then((ok) => handleSaveResult(ok, base, 'Could not clear saved places. Changes reverted.'))
+            .catch(() => handleSaveResult(false, base, 'Could not clear saved places. Changes reverted.'));
+        }
       },
     }),
     {
