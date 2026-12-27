@@ -258,9 +258,9 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       minHeight: 56,
     },
     actionIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+      width: theme.minTouchTarget,
+      height: theme.minTouchTarget,
+      borderRadius: theme.radii.card,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: theme.colors.surfaceContainer,

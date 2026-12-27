@@ -44,6 +44,16 @@
 - `src/store/tripStore.ts`: Supabase write failures also go to Sentry via
   `reportError` (kept the `__DEV__` console logs).
 
+## Phase 4 (Polish) notes (partial)
+- `src/theme/index.ts` now exports token-mapping helpers:
+  `spacingFor(value)`, `radiiFor(value)`, `minTouchTargetSize()`,
+  `circleRadius(size)`.
+- Touch targets (icon buttons) now use `theme.minTouchTarget` (44) and
+  `theme.radii.card` instead of hard-coded 40/28/36 sizes and `borderRadius: 20/14/18`.
+- Remaining hard-coded style literals (gaps, paddings, circle radii for dots,
+  avatars, badges, sheet handles) are still present; mapping them to tokens
+  requires design decisions (see plan). Not yet done.
+
 ## Phase 2 (Secure) verification
 - App ships only the ANON key (`Constants.expoConfig.extra`). `service_role` is
   used only server-side in `supabase/functions/delete-user/index.ts` — never in

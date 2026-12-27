@@ -537,9 +537,9 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       gap: 6,
     },
     editDayButton: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      width: theme.minTouchTarget,
+      height: theme.minTouchTarget,
+      borderRadius: theme.radii.card,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: theme.colors.primaryContainer,

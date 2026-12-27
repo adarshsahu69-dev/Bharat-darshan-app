@@ -244,9 +244,9 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       flex: 1,
     },
     audioIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: theme.minTouchTarget,
+      height: theme.minTouchTarget,
+      borderRadius: theme.radii.card,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: `${theme.colors.onSecondary}1A`,

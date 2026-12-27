@@ -185,9 +185,9 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       justifyContent: 'space-between',
     },
     heroButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: theme.minTouchTarget,
+      height: theme.minTouchTarget,
+      borderRadius: theme.radii.card,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: `${theme.colors.surface}E6`,

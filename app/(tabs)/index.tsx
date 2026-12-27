@@ -514,9 +514,9 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       marginBottom: theme.spacing.md,
     },
     notificationButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: theme.minTouchTarget,
+      height: theme.minTouchTarget,
+      borderRadius: theme.radii.card,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: theme.colors.surfaceContainer,

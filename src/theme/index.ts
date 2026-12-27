@@ -214,6 +214,36 @@ export const shadows = {
 
 export const minTouchTarget = 44;
 
+/**
+ * Map a raw pixel value to the nearest spacing token value.
+ * Use when a literal must be expressed via tokens.
+ */
+export function spacingFor(value: number): number {
+  return (Object.values(spacing) as number[]).reduce((best, v) =>
+    Math.abs(v - value) < Math.abs(best - value) ? v : best,
+  );
+}
+
+/**
+ * Map a raw pixel value to the nearest radii token value.
+ * Use when a literal must be expressed via tokens.
+ */
+export function radiiFor(value: number): number {
+  return (Object.values(radii) as number[]).reduce((best, v) =>
+    Math.abs(v - value) < Math.abs(best - value) ? v : best,
+  );
+}
+
+/** Minimum touch target size (design system: 44x44px for actions). */
+export function minTouchTargetSize(): number {
+  return minTouchTarget;
+}
+
+/** Radius for a square/circle shape: half the size. */
+export function circleRadius(size: number): number {
+  return Math.round(size / 2);
+}
+
 export type ThemeColors = {
   background: string;
   surface: string;
